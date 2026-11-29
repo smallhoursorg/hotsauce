@@ -9,12 +9,6 @@
 const PACKAGES_DIR = new URL('../../packages', import.meta.url).pathname;
 const ROOT_DENO_JSONC = new URL('../../deno.jsonc', import.meta.url).pathname;
 
-interface DenoJson {
-  name: string;
-  version: string;
-  [key: string]: unknown;
-}
-
 async function getPackageDirs(): Promise<string[]> {
   const dirs: string[] = [];
   for await (const entry of Deno.readDir(PACKAGES_DIR)) {
@@ -32,15 +26,23 @@ async function updatePackageVersion(
   const denoJsonPath = `${PACKAGES_DIR}/${packageName}/deno.jsonc`;
 
   const content = await Deno.readTextFile(denoJsonPath);
-  const json: DenoJson = JSON.parse(content);
 
-  const oldVersion = json.version;
-  json.version = newVersion;
+  // Package files are JSONC too (plugins has comments), so replace the
+  // version in place rather than round-tripping through JSON.parse
+  const versionMatch = content.match(/"version":\s*"([^"]+)"/);
+  const oldVersion = versionMatch?.[1] ?? 'unknown';
 
-  // Preserve formatting: use 2-space indent and trailing newline
-  await Deno.writeTextFile(denoJsonPath, JSON.stringify(json, null, 2) + '\n');
+  const updatedContent = content.replace(
+    /"version":\s*"[^"]+"/,
+    `"version": "${newVersion}"`,
+  );
 
-  return { name: json.name, oldVersion, newVersion };
+  await Deno.writeTextFile(denoJsonPath, updatedContent);
+
+  const nameMatch = content.match(/"name":\s*"([^"]+)"/);
+  const name = nameMatch?.[1] ?? packageName;
+
+  return { name, oldVersion, newVersion };
 }
 
 async function updateRootVersion(
