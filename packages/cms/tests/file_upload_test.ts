@@ -1,9 +1,11 @@
 // Tests for file upload utilities
 
-import { assertEquals, assertExists } from '@std/assert';
+import { assertEquals, assertExists, assertRejects } from '@std/assert';
 import {
   arrayBufferToBase64,
   base64ToUint8Array,
+  BodyTooLargeError,
+  FORM_MAX_BODY,
   matchesAcceptPattern,
   parseMultipartFormData,
 } from '../http.ts';
@@ -330,5 +332,39 @@ Deno.test('parseMultipartFormData: uppercase extension is validated', async () =
   const result = await parseMultipartFormData(request, [mockFileColumn]);
 
   assertExists(result.files.avatar);
+  assertEquals(Object.keys(result.errors).length, 0);
+});
+
+Deno.test('parseMultipartFormData: body over the form cap plus maxSize throws BodyTooLargeError', async () => {
+  // Column has maxSize: 100, so the cap is FORM_MAX_BODY + 100 bytes.
+  const file = createMockFile(
+    'big.png',
+    'x'.repeat(FORM_MAX_BODY + 101),
+    'image/png',
+  );
+  const request = createMultipartRequest(
+    createFormDataWithFile('avatar', file),
+  );
+
+  await assertRejects(
+    () => parseMultipartFormData(request, [mockFileColumnWithLimits]),
+    BodyTooLargeError,
+  );
+});
+
+Deno.test('parseMultipartFormData: a raised maxSize raises the body cap', async () => {
+  const maxSize = FORM_MAX_BODY + 1000;
+  const column: IntrospectedColumn = {
+    ...mockFileColumn,
+    cmsOptions: { file: { maxSize, accept: 'image/png' } },
+  };
+  const file = createMockFile('big.png', 'x'.repeat(maxSize), 'image/png');
+  const request = createMultipartRequest(
+    createFormDataWithFile('avatar', file),
+  );
+
+  const result = await parseMultipartFormData(request, [column]);
+
+  assertEquals(result.files.avatar?.size, maxSize);
   assertEquals(Object.keys(result.errors).length, 0);
 });

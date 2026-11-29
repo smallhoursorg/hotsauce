@@ -1,7 +1,8 @@
 // Tests for utility functions
 
-import { assertEquals, assertExists } from '@std/assert';
+import { assertEquals, assertExists, assertRejects } from '@std/assert';
 import {
+  BodyTooLargeError,
   coerceFormValues,
   coerceValue,
   forbidden,
@@ -13,6 +14,7 @@ import {
   notFound,
   parseFormData,
   readBodyWithLimit,
+  readFormDataWithLimit,
   redirect,
 } from '../http.ts';
 import { buildSecurityHeaders, contentDispositionHeader } from '../http.ts';
@@ -467,6 +469,16 @@ Deno.test('parseFormData: handles multiple values with same name', async () => {
   assertEquals(result.tag, ['one', 'two']);
 });
 
+Deno.test('parseFormData: body over the cap throws BodyTooLargeError', async () => {
+  const request = new Request('http://localhost', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: 'name=' + 'x'.repeat(100),
+  });
+
+  await assertRejects(() => parseFormData(request, 10), BodyTooLargeError);
+});
+
 // =============================================================================
 // buildSecurityHeaders tests
 // =============================================================================
@@ -735,4 +747,73 @@ Deno.test('readBodyWithLimit: absent body returns empty string', async () => {
   const result = await readBodyWithLimit(req, 10);
   assertEquals(result.tooLarge, false);
   assertEquals(result.body, '');
+});
+
+// =============================================================================
+// readFormDataWithLimit tests
+// =============================================================================
+
+Deno.test('readFormDataWithLimit: urlencoded body under the cap is parsed', async () => {
+  const req = new Request('http://localhost/', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: 'a=1&b=2',
+  });
+  const formData = await readFormDataWithLimit(req, 10);
+  assertEquals(formData.get('a'), '1');
+  assertEquals(formData.get('b'), '2');
+});
+
+Deno.test('readFormDataWithLimit: multipart body under the cap is parsed', async () => {
+  const body = new FormData();
+  body.append('name', 'John');
+  body.append('file', new Blob([new Uint8Array([0, 255])]), 'a.bin');
+  const req = new Request('http://localhost/', { method: 'POST', body });
+  const formData = await readFormDataWithLimit(req, 1024);
+  assertEquals(formData.get('name'), 'John');
+  const file = formData.get('file') as File;
+  assertEquals(
+    new Uint8Array(await file.arrayBuffer()),
+    new Uint8Array([0, 255]),
+  );
+});
+
+Deno.test('readFormDataWithLimit: Content-Length over the cap is rejected', async () => {
+  // The body itself is under the cap, so only the header check can reject it.
+  const req = new Request('http://localhost/', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      'content-length': '100',
+    },
+    body: 'a=1',
+  });
+  await assertRejects(() => readFormDataWithLimit(req, 10), BodyTooLargeError);
+});
+
+Deno.test('readFormDataWithLimit: aborts mid-stream before consuming the whole body', async () => {
+  let pulledChunks = 0;
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      pulledChunks++;
+      // Each chunk is 8 bytes; the cap (10) is exceeded after the 2nd chunk.
+      controller.enqueue(new TextEncoder().encode('a=xxxxxx'));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const req = new Request('http://localhost/', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: stream,
+    // @ts-ignore: duplex is required for streaming request bodies
+    duplex: 'half',
+  });
+  assertEquals(req.headers.get('content-length'), null);
+  await assertRejects(() => readFormDataWithLimit(req, 10), BodyTooLargeError);
+  assertEquals(cancelled, true);
+  // The pipe may pull one chunk ahead of the cap check, but no further.
+  assertEquals(pulledChunks <= 3, true);
 });

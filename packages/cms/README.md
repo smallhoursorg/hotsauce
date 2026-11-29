@@ -255,6 +255,10 @@ const values = coerceFormValues(formData, table.columns);
 // { title: 'Hello', published: true, authorId: 1 }
 ```
 
+`parseFormData` reads at most `maxBytes` (default 2.5 MiB) and throws
+`BodyTooLargeError` past that, without reading the rest of the body. The
+built-in handlers answer it with `413 Request body too large`.
+
 ### JSON API for CRUD Operations
 
 CRUD endpoints (`create`, `update`, `delete`) support JSON responses when the request includes `Accept: application/json`. This enables programmatic access and integration with external editors.
@@ -389,6 +393,7 @@ File uploads are supported by storing a JSON `FileReference` object in a column 
 - Validation: controlled per-column via `$cms({ file: { accept, maxSize } })` (with sensible defaults).
 - Forms: the admin automatically switches to `multipart/form-data` when a table has file columns.
 - Clearing: file inputs can be cleared on update via a `_clear_<propertyName>` field.
+- Body size: forms are capped at 2.5 MiB, plus the `maxSize` of every file column in the table. A file a little over its `maxSize` gets a field error; a body over the cap gets `413 Request body too large` before it is buffered.
 
 For external storage (S3, R2, MinIO), see the [S3 storage plugin](../plugins/s3-storage/README.md). When configured, uploads go to object storage instead of the database:
 
@@ -691,6 +696,7 @@ Expected failures return appropriate HTTP responses:
 | Record not found                | 404 Not Found             |
 | Validation errors               | 400 with form errors      |
 | CSRF token invalid              | 403 with error message    |
+| Request body over the size cap  | 413 Content Too Large     |
 | Foreign key violation on delete | Error flash message       |
 | Unexpected database error       | 500 Internal Server Error |
 
@@ -1217,6 +1223,7 @@ class MyCustomProvider implements AuthProvider {
 - **Constant-time comparison** - Timing attack resistance
 - **Token expiration** - Default 8-hour expiry
 - **POST-only logout** - Prevents CSRF logout attacks
+- **Capped login body** - Login POSTs over 16KB get `413` before the body is buffered
 
 ### Authorization (Permissions)
 

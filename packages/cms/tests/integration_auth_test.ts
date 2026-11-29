@@ -222,6 +222,87 @@ Deno.test('integration: JWT auth tests', async (t) => {
     assertStringIncludes(html, 'Invalid email or password');
   });
 
+  await t.step(
+    'login with Content-Length over the cap returns 413 (header fast-path)',
+    async () => {
+      await resetDb();
+      await db.insert(adminUsers).values({
+        email: 'admin@example.com',
+        passwordHash: await hashPassword('admin123'),
+        role: 'admin',
+      });
+      const handler = createAuthHandler();
+      const loginHtml = await (await handler(
+        new Request('http://localhost/admin/login'),
+      )).text();
+      const csrfToken = loginHtml.match(
+        /name="__cms_csrf" value="([^"]+)"/,
+      )![1]!;
+
+      // Valid credentials, so only the advertised size can reject it.
+      const body = new URLSearchParams({
+        identity: 'admin@example.com',
+        password: 'admin123',
+        __cms_csrf: csrfToken,
+      }).toString();
+      const loginRes = await handler(
+        new Request('http://localhost/admin/login', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/x-www-form-urlencoded',
+            'content-length': '1000000000',
+          },
+          body,
+        }),
+      );
+
+      assertEquals(loginRes.status, 413);
+      assertEquals(loginRes.headers.get('Set-Cookie'), null);
+      assertStringIncludes(await loginRes.text(), 'Request body too large');
+    },
+  );
+
+  await t.step(
+    'chunked login body over the cap returns 413 without reading it all',
+    async () => {
+      const handler = createAuthHandler();
+      const chunk = new TextEncoder().encode(
+        '&padding=' + 'x'.repeat(4096 - 9),
+      );
+      let pulledChunks = 0;
+      let cancelled = false;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          // 4MB in total if nothing stops the read.
+          if (++pulledChunks > 1024) {
+            controller.close();
+            return;
+          }
+          controller.enqueue(chunk);
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      const loginReq = new Request('http://localhost/admin/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: stream,
+        // @ts-ignore: duplex is required for streaming request bodies
+        duplex: 'half',
+      });
+      assertEquals(loginReq.headers.get('content-length'), null);
+
+      const loginRes = await handler(loginReq);
+
+      assertEquals(loginRes.status, 413);
+      assertStringIncludes(await loginRes.text(), 'Request body too large');
+      assertEquals(cancelled, true);
+      // The 16KB cap is crossed on the 5th chunk; the pipe may read one ahead.
+      assertEquals(pulledChunks <= 6, true);
+    },
+  );
+
   await t.step('allows access with valid token', async () => {
     await resetDb();
 

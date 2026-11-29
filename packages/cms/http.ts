@@ -451,13 +451,23 @@ export function methodNotAllowed(allowed: string[]): Response {
 }
 
 /**
+ * Default body cap for core form posts (2.5 MiB, the same default as Django's
+ * `DATA_UPLOAD_MAX_MEMORY_SIZE`). It has to fit long text and JSON columns,
+ * including Puck pages, which are saved through the core update form.
+ */
+export const FORM_MAX_BODY = 2_621_440;
+
+/**
  * Parse form data from a Request
  * Returns a plain object with string values (or string[] for multiple values)
+ *
+ * @throws {BodyTooLargeError} when the body exceeds `maxBytes`.
  */
 export async function parseFormData(
   request: Request,
+  maxBytes: number = FORM_MAX_BODY,
 ): Promise<Record<string, string | string[]>> {
-  const formData = await request.formData();
+  const formData = await readFormDataWithLimit(request, maxBytes);
   const result: Record<string, string | string[]> = {};
 
   for (const [key, value] of formData.entries()) {
@@ -628,6 +638,29 @@ export function capStream(
 }
 
 /**
+ * Parse a request body (urlencoded or multipart) as `FormData` under the
+ * {@link capStream} byte cap.
+ *
+ * @throws {BodyTooLargeError} when the body exceeds `maxBytes`. The rest of
+ * the body is cancelled rather than read.
+ */
+export async function readFormDataWithLimit(
+  request: Request,
+  maxBytes: number,
+): Promise<FormData> {
+  const { tooLarge, stream } = capStream(request, maxBytes);
+  if (tooLarge) {
+    throw new BodyTooLargeError();
+  }
+  const headers = new Headers();
+  const contentType = request.headers.get('content-type');
+  if (contentType) {
+    headers.set('content-type', contentType);
+  }
+  return await new Response(stream, { headers }).formData();
+}
+
+/**
  * Result of parsing multipart form data with file columns
  */
 export interface ParsedMultipartData {
@@ -643,14 +676,23 @@ export interface ParsedMultipartData {
  * Parse multipart form data including file uploads.
  * Converts uploaded files to FileReference objects with base64 data.
  *
+ * The body is capped at {@link FORM_MAX_BODY} plus the `maxSize` of every
+ * file column, so a file a little over its limit still gets a per-field
+ * error while a far larger body is rejected before it is buffered.
+ *
  * @param request The incoming request
  * @param fileColumns Columns that are file fields (have cmsOptions.file: true|{...})
+ * @throws {BodyTooLargeError} when the body exceeds the cap.
  */
 export async function parseMultipartFormData(
   request: Request,
   fileColumns: IntrospectedColumn[],
 ): Promise<ParsedMultipartData> {
-  const formData = await request.formData();
+  const maxBytes = fileColumns.reduce(
+    (total, col) => total + getFileConfig(col).maxSize,
+    FORM_MAX_BODY,
+  );
+  const formData = await readFormDataWithLimit(request, maxBytes);
   const fields: Record<string, string | string[]> = {};
   const files: Record<string, FileReference> = {};
   const errors: Record<string, string> = {};
@@ -674,20 +716,7 @@ export async function parseMultipartFormData(
         continue;
       }
 
-      // Get column file options (supports `file: true` shorthand)
-      const cmsOptions = column.cmsOptions ?? {};
-      const fileOptions = cmsOptions.file;
-      const fileConfig: Record<string, unknown> = fileOptions === true
-        ? {}
-        : fileOptions && typeof fileOptions === 'object'
-        ? fileOptions as Record<string, unknown>
-        : {};
-      const maxSize = typeof fileConfig.maxSize === 'number'
-        ? fileConfig.maxSize
-        : FILE_DEFAULT_MAX_SIZE;
-      const accept = typeof fileConfig.accept === 'string'
-        ? fileConfig.accept
-        : FILE_DEFAULT_ACCEPT;
+      const { maxSize, accept } = getFileConfig(column);
 
       // Validate file size
       if (value.size > maxSize) {
@@ -750,6 +779,25 @@ export async function parseMultipartFormData(
   }
 
   return { fields, files, errors };
+}
+
+/** Resolve a file column's `maxSize` and `accept` (supports `file: true` shorthand). */
+function getFileConfig(
+  column: IntrospectedColumn,
+): { maxSize: number; accept: string } {
+  const fileOptions = column.cmsOptions?.file;
+  const fileConfig: Record<string, unknown> =
+    fileOptions && typeof fileOptions === 'object'
+      ? fileOptions as Record<string, unknown>
+      : {};
+  return {
+    maxSize: typeof fileConfig.maxSize === 'number'
+      ? fileConfig.maxSize
+      : FILE_DEFAULT_MAX_SIZE,
+    accept: typeof fileConfig.accept === 'string'
+      ? fileConfig.accept
+      : FILE_DEFAULT_ACCEPT,
+  };
 }
 
 /**

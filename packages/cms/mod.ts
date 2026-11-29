@@ -40,6 +40,7 @@ import type {
 } from './plugins/types.ts';
 import {
   base64ToUint8Array,
+  BodyTooLargeError,
   buildSecurityHeaders,
   capStream,
   contentDispositionHeader,
@@ -48,6 +49,7 @@ import {
   notFound,
   parseFlashFromUrl,
   readBodyWithLimit,
+  readFormDataWithLimit,
 } from './http.ts';
 import {
   generateCsrfToken,
@@ -227,6 +229,7 @@ export type {
 
 export {
   base64ToUint8Array,
+  BodyTooLargeError,
   buildUrl,
   coerceFormValues,
   coerceValue,
@@ -470,6 +473,13 @@ import type { PluginService } from './plugins/service.ts';
  * size gate so both enforce the same limit.
  */
 const DEFAULT_PLUGIN_ROUTE_MAX_BODY = 204_800;
+
+/**
+ * Request body cap for the login POST (16KB). The form carries a CSRF token,
+ * identity and password, or a TOTP code and challenge token; anything larger
+ * is not a real login and is rejected before it is buffered.
+ */
+const LOGIN_MAX_BODY = 16_384;
 
 /**
  * Handle a plugin route.
@@ -1161,7 +1171,10 @@ export function createCmsHandler(options: CmsOptions): Handler {
       // Handle login submission (POST)
       if (pathname === loginPath && request.method === 'POST') {
         try {
-          const formData = await request.formData();
+          const formData = await readFormDataWithLimit(
+            request,
+            LOGIN_MAX_BODY,
+          );
 
           // Validate CSRF token
           const csrfToken = formData.get('__cms_csrf') as string | null;
@@ -1368,6 +1381,13 @@ export function createCmsHandler(options: CmsOptions): Handler {
             },
           });
         } catch (err) {
+          if (err instanceof BodyTooLargeError) {
+            return new Response('Request body too large', {
+              status: 413,
+              headers: opts.securityHeaders,
+            });
+          }
+
           // Log the error if handler provided
           if (opts.onError) {
             const error = err instanceof Error ? err : new Error(String(err));
@@ -1717,6 +1737,13 @@ export function createCmsHandler(options: CmsOptions): Handler {
           return notFound('Unknown action');
       }
     } catch (err) {
+      if (err instanceof BodyTooLargeError) {
+        return new Response('Request body too large', {
+          status: 413,
+          headers: opts.securityHeaders,
+        });
+      }
+
       // Normalize to Error (handles thrown strings, objects, etc.)
       const error = err instanceof Error ? err : new Error(String(err));
 
