@@ -4,7 +4,7 @@
 import { eq } from 'drizzle-orm';
 import { db } from './db.ts';
 import { pages } from './schema.ts';
-import { escapeHtml, layout, md } from './lib/render.ts';
+import { layout, md, navLinks } from './lib/render.ts';
 
 import type { createAdminHandler } from './admin/admin.ts';
 
@@ -32,9 +32,7 @@ async function getNav(): Promise<string> {
   const allPages = await db.select({ slug: pages.slug, title: pages.title })
     .from(pages)
     .orderBy(pages.sortOrder);
-  navCache = allPages
-    .map((p) => `<a href="/${p.slug}">${escapeHtml(p.title)}</a>`)
-    .join('');
+  navCache = navLinks(allPages);
   return navCache;
 }
 
