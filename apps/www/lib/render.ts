@@ -149,6 +149,17 @@ ${body}
 </html>`;
 }
 
+/** Nav links for the given pages, one per slug */
+export function navLinks(pages: { slug: string; title: string }[]): string {
+  return pages
+    .map((p) =>
+      `<a href="/${escapeHtml(encodeURIComponent(p.slug))}">${
+        escapeHtml(p.title)
+      }</a>`
+    )
+    .join('');
+}
+
 /** Escape HTML entities */
 export function escapeHtml(str: string): string {
   return str

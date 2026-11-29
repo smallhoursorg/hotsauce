@@ -95,6 +95,10 @@ export function form(
 
 /**
  * Render a delete confirmation form
+ *
+ * The confirmation prompt comes from `data-confirm`, which `cmsScript` (served
+ * by the CMS as `admin.js`) handles; without that script the form submits
+ * unconfirmed.
  */
 export function deleteForm(options: {
   action: string;
@@ -117,11 +121,16 @@ export function deleteForm(options: {
       action: options.action,
       method: 'POST',
       class: `cms-form-delete ${options.class ?? ''}`.trim(),
-      onsubmit: `return confirm('${confirmMessage}')`,
     })}>
       ${raw(csrfField)}
       <input type="hidden" name="_method" value="DELETE" />
-      <button type="submit" class="cms-btn cms-btn-danger">${buttonText}</button>
+      <button
+        type="submit"
+        class="cms-btn cms-btn-danger"
+        data-confirm="${confirmMessage}"
+      >
+        ${buttonText}
+      </button>
     </form>
   `;
 }
