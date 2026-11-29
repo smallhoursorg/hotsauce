@@ -1162,10 +1162,15 @@ export function createCmsHandler(options: CmsOptions): Handler {
       if (pathname === loginPath && request.method === 'POST') {
         try {
           const formData = await request.formData();
+          // A multipart field can be a File; treat it as missing
+          const parseTextField = (name: string): string | null => {
+            const value = formData.get(name);
+            return typeof value === 'string' ? value : null;
+          };
 
           // Validate CSRF token
-          const csrfToken = formData.get('__cms_csrf') as string | null;
-          const identity = formData.get('identity') as string | null;
+          const csrfToken = parseTextField('__cms_csrf');
+          const identity = parseTextField('identity');
           if (!await validateCsrfToken(csrfToken, csrfSecret)) {
             const newCsrfToken = await generateCsrfToken(csrfSecret);
             const html = renderLoginPage({
@@ -1186,10 +1191,8 @@ export function createCmsHandler(options: CmsOptions): Handler {
           }
 
           // Check if this is a TOTP verification (phase 2 of 2FA)
-          const totpCode = formData.get('totp_code') as string | null;
-          const challengeToken = formData.get('challenge_token') as
-            | string
-            | null;
+          const totpCode = parseTextField('totp_code');
+          const challengeToken = parseTextField('challenge_token');
 
           if (totpCode && challengeToken) {
             // Phase 2: Verify TOTP code with signed challenge
@@ -1247,7 +1250,7 @@ export function createCmsHandler(options: CmsOptions): Handler {
           }
 
           // Phase 1: Parse credentials from form data
-          const password = formData.get('password') as string | null;
+          const password = parseTextField('password');
 
           // Validate required fields
           if (!identity || !password) {
@@ -1455,38 +1458,55 @@ export function createCmsHandler(options: CmsOptions): Handler {
         validateCsrfToken,
       };
 
+      const accountError = (err: unknown): Response => {
+        const error = err instanceof Error ? err : new Error(String(err));
+        opts.onError?.(error, {
+          source: 'handler',
+          request,
+          url,
+          route: null,
+          action: undefined,
+        });
+        return new Response('Internal Server Error', {
+          status: 500,
+          headers: opts.securityHeaders,
+        });
+      };
+
       // GET /account - Account settings page
       if (pathname === accountPath && request.method === 'GET') {
-        return handleAccountPage(request, accountCtx);
+        return handleAccountPage(request, accountCtx).catch(accountError);
       }
 
       // GET /account/password - Password change form
       if (pathname === `${accountPath}/password` && request.method === 'GET') {
-        return handlePasswordChangeForm(request, accountCtx);
+        return handlePasswordChangeForm(request, accountCtx).catch(
+          accountError,
+        );
       }
 
       // POST /account/password - Process password change
       if (pathname === `${accountPath}/password` && request.method === 'POST') {
-        return handlePasswordChange(request, accountCtx);
+        return handlePasswordChange(request, accountCtx).catch(accountError);
       }
 
       // GET /account/2fa - 2FA setup page
       if (pathname === `${accountPath}/2fa` && request.method === 'GET') {
-        return handle2FASetupForm(request, accountCtx);
+        return handle2FASetupForm(request, accountCtx).catch(accountError);
       }
 
       // POST /account/2fa/enable - Enable 2FA
       if (
         pathname === `${accountPath}/2fa/enable` && request.method === 'POST'
       ) {
-        return handle2FAEnable(request, accountCtx);
+        return handle2FAEnable(request, accountCtx).catch(accountError);
       }
 
       // POST /account/2fa/disable - Disable 2FA
       if (
         pathname === `${accountPath}/2fa/disable` && request.method === 'POST'
       ) {
-        return handle2FADisable(request, accountCtx);
+        return handle2FADisable(request, accountCtx).catch(accountError);
       }
     }
 

@@ -3,6 +3,7 @@
 
 import { assertEquals, assertExists, assertStringIncludes } from '@std/assert';
 import { PGlite } from '@electric-sql/pglite';
+import { pgTable, serial, text, varchar } from 'drizzle-orm/pg-core';
 import { drizzle } from 'drizzle-orm/pglite';
 import { sql } from 'drizzle-orm';
 import {
@@ -15,7 +16,12 @@ import {
   TEST_CSRF_SECRET,
 } from './integration_helpers.ts';
 import { createCmsHandler } from '../mod.ts';
-import { hashPassword, PasswordProvider } from '@hotsauce/auth';
+import {
+  createJwtPayload,
+  hashPassword,
+  PasswordProvider,
+  signJwt,
+} from '@hotsauce/auth';
 
 Deno.test('integration: JWT auth tests', async (t) => {
   // Create single PGlite instance for all auth tests
@@ -221,6 +227,182 @@ Deno.test('integration: JWT auth tests', async (t) => {
     const html = await loginRes.text();
     assertStringIncludes(html, 'Invalid email or password');
   });
+
+  await t.step('rejects unknown user', async () => {
+    await resetDb();
+    const handler = createAuthHandler();
+
+    const loginPageRes = await handler(
+      new Request('http://localhost/admin/login'),
+    );
+    const loginHtml = await loginPageRes.text();
+    const csrfMatch = loginHtml.match(/name="__cms_csrf" value="([^"]+)"/);
+    const csrfToken = csrfMatch![1]!;
+
+    const loginRes = await handler(
+      new Request('http://localhost/admin/login', {
+        method: 'POST',
+        body: createFormData({
+          identity: 'nobody@example.com',
+          password: 'whatever',
+          __cms_csrf: csrfToken,
+        }),
+      }),
+    );
+
+    assertEquals(loginRes.status, 401);
+    const html = await loginRes.text();
+    assertStringIncludes(html, 'Invalid email or password');
+  });
+
+  await t.step(
+    'rejects an identity the database cannot query as invalid credentials',
+    async () => {
+      await resetDb();
+      const errors: Error[] = [];
+      const handler = createAuthHandler({
+        onError: (error: Error) => errors.push(error),
+      });
+
+      const loginPageRes = await handler(
+        new Request('http://localhost/admin/login'),
+      );
+      const loginHtml = await loginPageRes.text();
+      const csrfMatch = loginHtml.match(/name="__cms_csrf" value="([^"]+)"/);
+      const csrfToken = csrfMatch![1]!;
+
+      const loginRes = await handler(
+        new Request('http://localhost/admin/login', {
+          method: 'POST',
+          body: createFormData({
+            identity: 'admin@example.com\0',
+            password: 'admin123',
+            __cms_csrf: csrfToken,
+          }),
+        }),
+      );
+
+      assertEquals(loginRes.status, 401);
+      const html = await loginRes.text();
+      assertStringIncludes(html, 'Invalid email or password');
+      assertEquals(errors.length, 0);
+    },
+  );
+
+  await t.step('treats a file sent as the identity as missing', async () => {
+    await resetDb();
+    const errors: Error[] = [];
+    const handler = createAuthHandler({
+      onError: (error: Error) => errors.push(error),
+    });
+
+    const loginPageRes = await handler(
+      new Request('http://localhost/admin/login'),
+    );
+    const loginHtml = await loginPageRes.text();
+    const csrfMatch = loginHtml.match(/name="__cms_csrf" value="([^"]+)"/);
+    const csrfToken = csrfMatch![1]!;
+
+    const body = new FormData();
+    body.append('identity', new File(['admin@example.com'], 'identity.txt'));
+    body.append('password', 'admin123');
+    body.append('__cms_csrf', csrfToken);
+
+    const loginRes = await handler(
+      new Request('http://localhost/admin/login', { method: 'POST', body }),
+    );
+
+    assertEquals(loginRes.status, 400);
+    const html = await loginRes.text();
+    assertStringIncludes(html, 'Please enter your email and password.');
+    assertEquals(errors.length, 0);
+  });
+
+  // Provider whose users table was never created, so every lookup fails
+  function createFailingAuthHandler(errors: Error[]) {
+    return createAuthHandler({
+      auth: {
+        secret: AUTH_SECRET,
+        provider: new PasswordProvider({
+          db,
+          usersTable: pgTable('missing_admin_users', {
+            id: serial('id').primaryKey(),
+            email: varchar('email', { length: 255 }).notNull(),
+            passwordHash: text('password_hash').notNull(),
+          }),
+        }),
+      },
+      onError: (error: Error) => errors.push(error),
+    });
+  }
+
+  await t.step(
+    'login reports database errors via onError, not as invalid credentials',
+    async () => {
+      const errors: Error[] = [];
+      const handler = createFailingAuthHandler(errors);
+
+      const loginPageRes = await handler(
+        new Request('http://localhost/admin/login'),
+      );
+      const loginHtml = await loginPageRes.text();
+      const csrfMatch = loginHtml.match(/name="__cms_csrf" value="([^"]+)"/);
+      const csrfToken = csrfMatch![1]!;
+
+      const loginRes = await handler(
+        new Request('http://localhost/admin/login', {
+          method: 'POST',
+          body: createFormData({
+            identity: 'admin@example.com',
+            password: 'admin123',
+            __cms_csrf: csrfToken,
+          }),
+        }),
+      );
+
+      assertEquals(loginRes.status, 500);
+      assertEquals(loginRes.headers.get('X-Frame-Options'), 'DENY');
+      const html = await loginRes.text();
+      assertEquals(html.includes('Invalid email or password'), false);
+
+      assertEquals(errors.length, 1);
+      assertEquals(
+        errors[0]!.message,
+        'PasswordProvider.authenticate: database query failed',
+      );
+      assertEquals(errors[0]!.cause, undefined);
+      assertEquals(errors[0]!.message.includes('admin@example.com'), false);
+    },
+  );
+
+  await t.step(
+    'account routes report database errors via onError',
+    async () => {
+      const errors: Error[] = [];
+      const handler = createFailingAuthHandler(errors);
+      const token = await signJwt(
+        createJwtPayload(1, 'admin@example.com', 'admin'),
+        AUTH_SECRET,
+      );
+
+      const response = await handler(
+        new Request('http://localhost/admin/account', {
+          headers: { 'Cookie': `cms_token=${token}` },
+        }),
+      );
+
+      assertEquals(response.status, 500);
+      assertEquals(response.headers.get('X-Frame-Options'), 'DENY');
+      assertEquals(await response.text(), 'Internal Server Error');
+
+      assertEquals(errors.length, 1);
+      assertEquals(
+        errors[0]!.message,
+        'PasswordProvider.getUser: database query failed',
+      );
+      assertEquals(errors[0]!.cause, undefined);
+    },
+  );
 
   await t.step('allows access with valid token', async () => {
     await resetDb();
