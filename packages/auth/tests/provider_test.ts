@@ -282,6 +282,26 @@ Deno.test('PasswordProvider: authenticate fails with unknown user', async () => 
   assertEquals(result, null);
 });
 
+Deno.test('PasswordProvider: authenticate fails with an identity no user can have', async () => {
+  const db = await getSharedDb();
+  const provider = new PasswordProvider({ db, usersTable: basicUsers });
+
+  assertEquals(
+    await provider.authenticate({
+      identity: `${uniqueEmail('nul')}\0`,
+      password: 'password123',
+    }),
+    null,
+  );
+  assertEquals(
+    await provider.authenticate({
+      identity: new File(['x'], 'identity.txt'),
+      password: 'password123',
+    }),
+    null,
+  );
+});
+
 Deno.test('PasswordProvider: authenticate fails with empty credentials', async () => {
   const db = await getSharedDb();
   const provider = new PasswordProvider({ db, usersTable: basicUsers });

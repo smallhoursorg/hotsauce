@@ -255,6 +255,40 @@ Deno.test('integration: JWT auth tests', async (t) => {
     assertStringIncludes(html, 'Invalid email or password');
   });
 
+  await t.step(
+    'rejects an identity the database cannot query as invalid credentials',
+    async () => {
+      await resetDb();
+      const errors: Error[] = [];
+      const handler = createAuthHandler({
+        onError: (error: Error) => errors.push(error),
+      });
+
+      const loginPageRes = await handler(
+        new Request('http://localhost/admin/login'),
+      );
+      const loginHtml = await loginPageRes.text();
+      const csrfMatch = loginHtml.match(/name="__cms_csrf" value="([^"]+)"/);
+      const csrfToken = csrfMatch![1]!;
+
+      const loginRes = await handler(
+        new Request('http://localhost/admin/login', {
+          method: 'POST',
+          body: createFormData({
+            identity: 'admin@example.com\0',
+            password: 'admin123',
+            __cms_csrf: csrfToken,
+          }),
+        }),
+      );
+
+      assertEquals(loginRes.status, 401);
+      const html = await loginRes.text();
+      assertStringIncludes(html, 'Invalid email or password');
+      assertEquals(errors.length, 0);
+    },
+  );
+
   // Provider whose users table was never created, so every lookup fails
   function createFailingAuthHandler(errors: Error[]) {
     return createAuthHandler({
