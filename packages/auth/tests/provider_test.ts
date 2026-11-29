@@ -12,10 +12,10 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { sql } from 'drizzle-orm';
 import { pgTable, serial, text, varchar } from 'drizzle-orm/pg-core';
 
+import { createChallengeToken } from '../challenge.ts';
 import { PasswordProvider } from '../provider.ts';
 import { hashPassword } from '../password.ts';
 import { generateTOTP, generateTOTPSecret } from '../totp.ts';
-import { createChallengeToken } from '../challenge.ts';
 
 // ─────────────────────────────────────────────────────────────
 // Test schema

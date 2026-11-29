@@ -3,9 +3,9 @@
 
 import { assertEquals, assertExists, assertStringIncludes } from '@std/assert';
 import { PGlite } from '@electric-sql/pglite';
+import { pgTable, serial, text, varchar } from 'drizzle-orm/pg-core';
 import { drizzle } from 'drizzle-orm/pglite';
 import { sql } from 'drizzle-orm';
-import { pgTable, serial, text, varchar } from 'drizzle-orm/pg-core';
 import {
   adminUsers,
   AUTH_SECRET,
