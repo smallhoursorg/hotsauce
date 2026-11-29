@@ -9,19 +9,55 @@ const TOKEN_MAX_AGE_MS = 4 * 60 * 60 * 1000; // 4 hours
 const CLOCK_SKEW_MS = 60_000; // 1 minute tolerance for clock drift
 
 /**
+ * The authenticated session a CSRF token is bound to.
+ *
+ * The auth `JwtPayload` satisfies this, so the verified payload can be passed
+ * as-is. `iat` changes with each login, so a token issued to one login is not
+ * accepted for a later one.
+ */
+export interface CsrfSession {
+  /** Subject - the user ID */
+  sub: string;
+  /** When the session's JWT was issued (unix seconds) */
+  iat: number;
+}
+
+/**
+ * The string that is actually signed. The `csrf` prefix separates these
+ * signatures from source tokens, which use the same secret. The session goes in
+ * as JSON so no `sub` value can collide with another, or with `null`.
+ */
+function signedPayload(
+  timestamp: string,
+  randomPart: string,
+  session: CsrfSession | null,
+): string {
+  const binding = JSON.stringify(session ? [session.sub, session.iat] : null);
+  return `csrf.${timestamp}.${randomPart}.${binding}`;
+}
+
+/**
  * Generate a CSRF token
  * Token format: timestamp.randomPart.signature
  *
+ * The signature also covers the session, which is not carried in the token:
+ * validation re-derives it from the request.
+ *
  * @param secret - HMAC secret for signing (should be at least 32 bytes of entropy)
+ * @param session - Session to bind the token to, or `null` for a client that
+ *   is not logged in (the login page)
  * @returns Signed CSRF token string
  *
  * @example
  * ```ts
- * const token = await generateCsrfToken(csrfSecret);
+ * const token = await generateCsrfToken(csrfSecret, jwtPayload);
  * // Include in form: <input type="hidden" name="__cms_csrf" value="${token}">
  * ```
  */
-export async function generateCsrfToken(secret: string): Promise<string> {
+export async function generateCsrfToken(
+  secret: string,
+  session: CsrfSession | null,
+): Promise<string> {
   if (!secret || secret.length < 32) {
     throw new Error('CSRF secret must be at least 32 characters');
   }
@@ -32,10 +68,12 @@ export async function generateCsrfToken(secret: string): Promise<string> {
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
 
-  const payload = `${timestamp}.${randomPart}`;
-  const signature = await signPayload(payload, secret);
+  const signature = await signPayload(
+    signedPayload(timestamp, randomPart, session),
+    secret,
+  );
 
-  return `${payload}.${signature}`;
+  return `${timestamp}.${randomPart}.${signature}`;
 }
 
 /**
@@ -43,11 +81,14 @@ export async function generateCsrfToken(secret: string): Promise<string> {
  *
  * @param token - The token to validate
  * @param secret - HMAC secret used for signing
+ * @param session - The current request's session, or `null` when the client
+ *   is not logged in. A token issued for any other session, or for no session,
+ *   is rejected.
  * @returns true if valid, false otherwise
  *
  * @example
  * ```ts
- * const isValid = await validateCsrfToken(formToken, csrfSecret);
+ * const isValid = await validateCsrfToken(formToken, csrfSecret, jwtPayload);
  * if (!isValid) {
  *   return new Response('Invalid CSRF token', { status: 403 });
  * }
@@ -56,6 +97,7 @@ export async function generateCsrfToken(secret: string): Promise<string> {
 export async function validateCsrfToken(
   token: string | null,
   secret: string,
+  session: CsrfSession | null,
 ): Promise<boolean> {
   if (!token || !secret) return false;
 
@@ -66,8 +108,11 @@ export async function validateCsrfToken(
   if (!timestamp || !randomPart || !signature) return false;
 
   // Verify signature using timing-safe comparison
-  const payload = `${timestamp}.${randomPart}`;
-  const isValidSignature = await verifyPayload(payload, signature, secret);
+  const isValidSignature = await verifyPayload(
+    signedPayload(timestamp, randomPart, session),
+    signature,
+    secret,
+  );
 
   if (!isValidSignature) {
     return false;

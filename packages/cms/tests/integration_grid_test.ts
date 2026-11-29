@@ -370,7 +370,7 @@ Deno.test('integration: __cms_return redirect tests', async (t) => {
       ]);
 
       const handler = createHandler();
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -406,7 +406,7 @@ Deno.test('integration: __cms_return redirect tests', async (t) => {
       ]);
 
       const handler = createHandler();
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -441,7 +441,7 @@ Deno.test('integration: __cms_return redirect tests', async (t) => {
     ]);
 
     const handler = createHandler();
-    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
     const sourceToken = await generateSourceToken(SOURCE.CMS, TEST_CSRF_SECRET);
 
     const formData = createFormData({
@@ -473,7 +473,7 @@ Deno.test('integration: __cms_return redirect tests', async (t) => {
       ]);
 
       const handler = createHandler();
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -509,7 +509,7 @@ Deno.test('integration: __cms_return redirect tests', async (t) => {
       ]);
 
       const handler = createHandler();
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -546,7 +546,7 @@ Deno.test('integration: __cms_return redirect tests', async (t) => {
       ]);
 
       const handler = createHandler();
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,

@@ -97,10 +97,17 @@ export interface AccountRouteContext {
    * Guaranteed ≥32 chars when defined (provider constructor validates).
    */
   challengeSecret: string | undefined;
-  /** Function to generate CSRF token */
-  generateCsrfToken: (secret: string) => Promise<string>;
-  /** Function to validate CSRF token */
-  validateCsrfToken: (token: string | null, secret: string) => Promise<boolean>;
+  /** Function to generate a CSRF token bound to `session` */
+  generateCsrfToken: (
+    secret: string,
+    session: JwtPayload,
+  ) => Promise<string>;
+  /** Function to validate a CSRF token against `session` */
+  validateCsrfToken: (
+    token: string | null,
+    secret: string,
+    session: JwtPayload,
+  ) => Promise<boolean>;
 }
 
 /**
@@ -152,7 +159,7 @@ export async function handleAccountPage(
   }
 
   const has2FA = await provider.userHas2FA(jwtPayload.sub);
-  const csrfToken = await generateCsrfToken(csrfSecret);
+  const csrfToken = await generateCsrfToken(csrfSecret, jwtPayload);
 
   const html = renderAccountPage({
     basePath,
@@ -179,9 +186,9 @@ export async function handlePasswordChangeForm(
   _request: Request,
   ctx: AccountRouteContext,
 ): Promise<Response> {
-  const { basePath, title, csrfSecret, generateCsrfToken } = ctx;
+  const { basePath, title, jwtPayload, csrfSecret, generateCsrfToken } = ctx;
 
-  const csrfToken = await generateCsrfToken(csrfSecret);
+  const csrfToken = await generateCsrfToken(csrfSecret, jwtPayload);
 
   const html = renderPasswordChangePage({
     basePath,
@@ -219,8 +226,8 @@ export async function handlePasswordChange(
 
   // Validate CSRF
   const csrfToken = formData.get('__cms_csrf') as string | null;
-  if (!await validateCsrfToken(csrfToken, csrfSecret)) {
-    const newCsrfToken = await generateCsrfToken(csrfSecret);
+  if (!await validateCsrfToken(csrfToken, csrfSecret, jwtPayload)) {
+    const newCsrfToken = await generateCsrfToken(csrfSecret, jwtPayload);
     return htmlResponse(
       renderPasswordChangePage({
         basePath,
@@ -238,7 +245,7 @@ export async function handlePasswordChange(
 
   // Validate fields
   if (!currentPassword || !newPassword || !confirmPassword) {
-    const newCsrfToken = await generateCsrfToken(csrfSecret);
+    const newCsrfToken = await generateCsrfToken(csrfSecret, jwtPayload);
     return htmlResponse(
       renderPasswordChangePage({
         basePath,
@@ -251,7 +258,7 @@ export async function handlePasswordChange(
   }
 
   if (newPassword !== confirmPassword) {
-    const newCsrfToken = await generateCsrfToken(csrfSecret);
+    const newCsrfToken = await generateCsrfToken(csrfSecret, jwtPayload);
     return htmlResponse(
       renderPasswordChangePage({
         basePath,
@@ -264,7 +271,7 @@ export async function handlePasswordChange(
   }
 
   if (newPassword.length < 8) {
-    const newCsrfToken = await generateCsrfToken(csrfSecret);
+    const newCsrfToken = await generateCsrfToken(csrfSecret, jwtPayload);
     return htmlResponse(
       renderPasswordChangePage({
         basePath,
@@ -291,7 +298,7 @@ export async function handlePasswordChange(
   // If auth returns null or pending_2fa, the current password is wrong
   // (pending_2fa means password was correct but we're just checking here)
   if (!authResult) {
-    const newCsrfToken = await generateCsrfToken(csrfSecret);
+    const newCsrfToken = await generateCsrfToken(csrfSecret, jwtPayload);
     return htmlResponse(
       renderPasswordChangePage({
         basePath,
@@ -365,7 +372,7 @@ export async function handle2FASetupForm(
     challengeSecret,
   );
 
-  const csrfToken = await generateCsrfToken(csrfSecret);
+  const csrfToken = await generateCsrfToken(csrfSecret, jwtPayload);
 
   const html = render2FASetupPage({
     basePath,
@@ -414,7 +421,7 @@ export async function handle2FAEnable(
 
   // Validate CSRF
   const csrfToken = formData.get('__cms_csrf') as string | null;
-  if (!await validateCsrfToken(csrfToken, csrfSecret)) {
+  if (!await validateCsrfToken(csrfToken, csrfSecret, jwtPayload)) {
     return redirect(`${basePath}/account/2fa?error=session_expired`);
   }
 
@@ -483,7 +490,7 @@ export async function handle2FAEnable(
       `${jwtPayload.sub}:${newEncryptedSecret}`,
       challengeSecret,
     );
-    const newCsrfToken = await generateCsrfToken(csrfSecret);
+    const newCsrfToken = await generateCsrfToken(csrfSecret, jwtPayload);
 
     return htmlResponse(
       render2FASetupPage({
@@ -532,8 +539,8 @@ export async function handle2FADisable(
 
   // Validate CSRF
   const csrfToken = formData.get('__cms_csrf') as string | null;
-  if (!await validateCsrfToken(csrfToken, csrfSecret)) {
-    const newCsrfToken = await generateCsrfToken(csrfSecret);
+  if (!await validateCsrfToken(csrfToken, csrfSecret, jwtPayload)) {
+    const newCsrfToken = await generateCsrfToken(csrfSecret, jwtPayload);
     return htmlResponse(
       render2FADisablePage({
         basePath,
@@ -551,7 +558,7 @@ export async function handle2FADisable(
 
   if (!password || !totpCode) {
     // Show confirmation page (shouldn't happen with required fields, but handle gracefully)
-    const newCsrfToken = await generateCsrfToken(csrfSecret);
+    const newCsrfToken = await generateCsrfToken(csrfSecret, jwtPayload);
     return htmlResponse(
       render2FADisablePage({
         basePath,
@@ -580,7 +587,7 @@ export async function handle2FADisable(
   // For password verification, we accept both authenticated and pending_2fa
   // (pending_2fa means password was correct but user has 2FA enabled)
   if (!authResult) {
-    const newCsrfToken = await generateCsrfToken(csrfSecret);
+    const newCsrfToken = await generateCsrfToken(csrfSecret, jwtPayload);
     return htmlResponse(
       render2FADisablePage({
         basePath,
@@ -607,7 +614,7 @@ export async function handle2FADisable(
   } catch {
     // Malformed secret in DB - log error and treat as invalid code
     // This shouldn't happen with valid data, but protects against corruption
-    const newCsrfToken = await generateCsrfToken(csrfSecret);
+    const newCsrfToken = await generateCsrfToken(csrfSecret, jwtPayload);
     return htmlResponse(
       render2FADisablePage({
         basePath,
@@ -621,7 +628,7 @@ export async function handle2FADisable(
   }
 
   if (!isValidOtp) {
-    const newCsrfToken = await generateCsrfToken(csrfSecret);
+    const newCsrfToken = await generateCsrfToken(csrfSecret, jwtPayload);
     return htmlResponse(
       render2FADisablePage({
         basePath,

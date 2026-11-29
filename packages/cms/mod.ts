@@ -169,6 +169,7 @@ export {
 // CSRF - Token generation and validation
 // ─────────────────────────────────────────────────────────────
 export {
+  type CsrfSession,
   generateCsrfToken,
   getCsrfFieldName,
   getCsrfTokenFromFormData,
@@ -524,7 +525,7 @@ async function handlePluginRoute(
 
   // Get CSRF token for forms
   const csrfSecret = options.csrfSecret;
-  const csrfToken = await generateCsrfToken(csrfSecret);
+  const csrfToken = await generateCsrfToken(csrfSecret, jwtPayload);
 
   // Generate source token for this plugin
   const sourceToken = await generateSourceToken(
@@ -1142,7 +1143,7 @@ export function createCmsHandler(options: CmsOptions): Handler {
           }
         }
 
-        const csrfToken = await generateCsrfToken(csrfSecret);
+        const csrfToken = await generateCsrfToken(csrfSecret, null);
         const html = renderLoginPage({
           basePath: opts.basePath,
           title: resolvedAuth.loginTitle,
@@ -1166,8 +1167,8 @@ export function createCmsHandler(options: CmsOptions): Handler {
           // Validate CSRF token
           const csrfToken = formData.get('__cms_csrf') as string | null;
           const identity = formData.get('identity') as string | null;
-          if (!await validateCsrfToken(csrfToken, csrfSecret)) {
-            const newCsrfToken = await generateCsrfToken(csrfSecret);
+          if (!await validateCsrfToken(csrfToken, csrfSecret, null)) {
+            const newCsrfToken = await generateCsrfToken(csrfSecret, null);
             const html = renderLoginPage({
               basePath: opts.basePath,
               title: resolvedAuth.loginTitle,
@@ -1201,7 +1202,7 @@ export function createCmsHandler(options: CmsOptions): Handler {
             if (!result || result.status !== 'authenticated') {
               // Invalid TOTP or expired challenge - show TOTP form again with error
               // Note: We don't have the original challenge anymore, so user must re-enter password
-              const newCsrfToken = await generateCsrfToken(csrfSecret);
+              const newCsrfToken = await generateCsrfToken(csrfSecret, null);
               const html = renderLoginPage({
                 basePath: opts.basePath,
                 title: resolvedAuth.loginTitle,
@@ -1251,7 +1252,7 @@ export function createCmsHandler(options: CmsOptions): Handler {
 
           // Validate required fields
           if (!identity || !password) {
-            const newCsrfToken = await generateCsrfToken(csrfSecret);
+            const newCsrfToken = await generateCsrfToken(csrfSecret, null);
             const html = renderLoginPage({
               basePath: opts.basePath,
               title: resolvedAuth.loginTitle,
@@ -1276,7 +1277,7 @@ export function createCmsHandler(options: CmsOptions): Handler {
           });
 
           if (!result) {
-            const newCsrfToken = await generateCsrfToken(csrfSecret);
+            const newCsrfToken = await generateCsrfToken(csrfSecret, null);
             const html = renderLoginPage({
               basePath: opts.basePath,
               title: resolvedAuth.loginTitle,
@@ -1307,7 +1308,7 @@ export function createCmsHandler(options: CmsOptions): Handler {
             };
 
             if (provider.renderTotpForm) {
-              const newCsrfToken = await generateCsrfToken(csrfSecret);
+              const newCsrfToken = await generateCsrfToken(csrfSecret, null);
               const html = provider.renderTotpForm({
                 basePath: opts.basePath,
                 title: resolvedAuth.loginTitle,
@@ -1323,7 +1324,7 @@ export function createCmsHandler(options: CmsOptions): Handler {
               });
             }
             // Provider doesn't support 2FA form - treat as auth failure
-            const newCsrfToken = await generateCsrfToken(csrfSecret);
+            const newCsrfToken = await generateCsrfToken(csrfSecret, null);
             const html = renderLoginPage({
               basePath: opts.basePath,
               title: resolvedAuth.loginTitle,
@@ -1380,7 +1381,7 @@ export function createCmsHandler(options: CmsOptions): Handler {
             });
           }
 
-          const newCsrfToken = await generateCsrfToken(csrfSecret);
+          const newCsrfToken = await generateCsrfToken(csrfSecret, null);
           const html = renderLoginPage({
             basePath: opts.basePath,
             title: resolvedAuth.loginTitle,
@@ -1606,7 +1607,7 @@ export function createCmsHandler(options: CmsOptions): Handler {
 
           // CSRF token is required for all POST requests
           const csrfValid = csrfToken &&
-            (await validateCsrfToken(csrfToken, opts.csrfSecret));
+            (await validateCsrfToken(csrfToken, opts.csrfSecret, jwtPayload));
           if (!csrfValid) {
             return forbidden('Invalid CSRF token');
           }
@@ -1663,6 +1664,7 @@ export function createCmsHandler(options: CmsOptions): Handler {
           role: jwtPayload.role,
         }
         : undefined,
+      csrfSession: jwtPayload ?? undefined,
       // Plugin service for executing hooks
       pluginService: pluginService ?? undefined,
     };

@@ -399,7 +399,7 @@ Deno.test('createCmsHandler: plugin POST routes work with valid CSRF', async () 
 
   // Generate a valid CSRF token
   const { generateCsrfToken } = await import('../csrf.ts');
-  const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+  const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
 
   const formData = new FormData();
   formData.append('data', 'test');

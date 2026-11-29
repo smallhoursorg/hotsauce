@@ -5,6 +5,7 @@
 // CSRF Tokens - Prevent cross-site request forgery
 // ─────────────────────────────────────────────────────────────
 export {
+  type CsrfSession,
   generateCsrfToken,
   getCsrfFieldName,
   getCsrfTokenFromFormData,

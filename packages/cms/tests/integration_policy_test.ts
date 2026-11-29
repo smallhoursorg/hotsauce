@@ -266,7 +266,7 @@ Deno.test({
       // Create JWT for "user 2" (Bob)
       const bobPayload = createJwtPayload('2');
       const bobToken = await signJwt(bobPayload, AUTH_SECRET);
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, bobPayload);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -623,7 +623,7 @@ Deno.test({
 
         const payload = createJwtPayload('1');
         const token = await signJwt(payload, AUTH_SECRET);
-        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, payload);
         const sourceToken = await generateSourceToken(
           SOURCE.CMS,
           TEST_CSRF_SECRET,
@@ -753,7 +753,7 @@ Deno.test({
 
         const payload = createJwtPayload('1');
         const token = await signJwt(payload, AUTH_SECRET);
-        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, payload);
         const sourceToken = await generateSourceToken(
           SOURCE.CMS,
           TEST_CSRF_SECRET,
@@ -989,7 +989,7 @@ Deno.test({
           pluginSource('puck'),
           TEST_CSRF_SECRET,
         );
-        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
 
         // Update with puck plugin source - should succeed
         const formData = createFormData({
@@ -1048,7 +1048,7 @@ Deno.test({
           pluginSource('puck'),
           TEST_CSRF_SECRET,
         );
-        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
 
         // Send ONLY content field - exactly what Puck client does
         // Note: NO _method, NO title, only content
@@ -1123,7 +1123,7 @@ Deno.test({
           'cms',
           TEST_CSRF_SECRET,
         );
-        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
 
         // Update with CMS source - content should NOT be writable
         const formData = createFormData({
@@ -1172,7 +1172,7 @@ Deno.test({
           pluginSource('puck'),
           TEST_CSRF_SECRET,
         );
-        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
 
         // Create with puck plugin source - should include content
         const formData = createFormData({
@@ -1231,7 +1231,7 @@ Deno.test({
           'cms',
           TEST_CSRF_SECRET,
         );
-        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
 
         // Create with CMS source - content should be ignored
         const formData = createFormData({
@@ -1340,7 +1340,7 @@ Deno.test({
       });
 
       // Generate valid CSRF but no __cms_source
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
 
       // Simulate form submission without __cms_source field
       const formData = createFormData({
@@ -1391,7 +1391,7 @@ Deno.test({
       });
 
       // Generate valid CSRF but no __cms_source
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
 
       // Simulate form submission without __cms_source field
       const formData = createFormData({
@@ -1432,7 +1432,7 @@ Deno.test({
         policies: {},
       });
 
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
 
       // Submit with invalid/tampered __cms_source
       const formData = createFormData({

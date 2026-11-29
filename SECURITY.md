@@ -81,6 +81,10 @@ scheme. Ensure your proxy sets `X-Forwarded-Proto: https`, otherwise the
 ### 2. CSRF Protection
 
 - **HMAC-SHA256 signed tokens** with timestamp validation
+- **Bound to the session** — with built-in auth, the signature covers the
+  JWT's `sub` and `iat`, and a token is only accepted for the same login. A
+  token scraped from the public login page, or from another user's session,
+  is rejected on every authenticated route
 - **4-hour token expiry** to limit replay window
 - **Timing-safe comparison** using Web Crypto API
 - **Automatic token injection** in forms
@@ -88,6 +92,10 @@ scheme. Ensure your proxy sets `X-Forwarded-Proto: https`, otherwise the
 **Best Practices:**
 
 - CSRF tokens are automatically validated on state-changing operations (POST, PUT, DELETE)
+- With a custom `isAuthenticated` callback the CMS has no session identity to
+  bind to, so tokens are valid for any authenticated client. Every CMS page
+  is behind that callback, so no token is issued to an unauthenticated
+  visitor, but SameSite on your own session cookie is what separates users
 - Use different secrets for CSRF and JWT
 - Rotate secrets periodically (requires re-authentication)
 

@@ -6,6 +6,7 @@ import type { Policies } from './policies/types.ts';
 import type { PluginConfig, PluginErrorContext } from './plugins/types.ts';
 import type { PluginRegistry } from './plugins/registry.ts';
 import type { PluginService } from './plugins/service.ts';
+import type { CsrfSession } from './tokens/csrf.ts';
 
 // ─────────────────────────────────────────────────────────────
 // Storage types - for file upload/download providers
@@ -695,6 +696,11 @@ export interface RouteContext {
   flashes?: FlashMessage[];
   /** Authenticated user info (when auth is enabled) */
   authUser?: { id: string; identity?: string; role?: string };
+  /**
+   * Session that CSRF tokens are bound to: the verified JWT with built-in auth,
+   * absent with a custom `isAuthenticated` (tokens are then unbound)
+   */
+  csrfSession?: CsrfSession;
   /** Plugin service for executing hooks (when plugins configured) */
   pluginService?: PluginService;
 }

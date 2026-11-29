@@ -21,7 +21,7 @@ Deno.test('plugin route: maxBodySize enforcement', async (t) => {
   await createBasicTables(db);
 
   // Plugin route POSTs require a valid CSRF token (sent via header).
-  const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+  const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
   const csrfHeaders = { 'X-CSRF-Token': csrfToken };
 
   const handler = createCmsHandler({
@@ -268,7 +268,7 @@ Deno.test('plugin route: dispatch cancels an unconsumed bodyStream', async (t) =
   const db = drizzle(client, { schema });
   await createBasicTables(db);
 
-  const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+  const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
   const csrfHeaders = { 'X-CSRF-Token': csrfToken };
 
   const handler = createCmsHandler({

@@ -2,6 +2,7 @@
 // Re-exports from tokens/ for backwards compatibility
 
 export {
+  type CsrfSession,
   generateCsrfToken,
   getCsrfFieldName,
   getCsrfTokenFromFormData,

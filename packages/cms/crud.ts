@@ -1039,7 +1039,10 @@ export async function handleList(ctx: RouteContext): Promise<Response> {
     const relationData = await fetchAllRelationOptions(options, table);
 
     // Generate CSRF token for delete forms
-    const csrfToken = await generateCsrfToken(options.csrfSecret);
+    const csrfToken = await generateCsrfToken(
+      options.csrfSecret,
+      ctx.csrfSession ?? null,
+    );
 
     // Fetch M2M display data only for table view (grid panel fetches its own)
     const recordIds = records.map((r) =>
@@ -1207,7 +1210,10 @@ export async function handleRead(ctx: RouteContext): Promise<Response> {
   const m2mDisplayData = m2mMap.get(actualRecordId) ?? [];
 
   // Generate CSRF token for delete form
-  const csrfToken = await generateCsrfToken(options.csrfSecret);
+  const csrfToken = await generateCsrfToken(
+    options.csrfSecret,
+    ctx.csrfSession ?? null,
+  );
 
   // Compute frontend URL from table's $cms() config
   const frontendUrl = getFrontendUrl(ctx, table, transformedRecord, 'read');
@@ -1400,7 +1406,13 @@ export async function handleCreate(ctx: RouteContext): Promise<Response> {
 
     // Validate CSRF token
     const csrfToken = getCsrfTokenFromFormData(formData);
-    if (!await validateCsrfToken(csrfToken, options.csrfSecret)) {
+    if (
+      !await validateCsrfToken(
+        csrfToken,
+        options.csrfSecret,
+        ctx.csrfSession ?? null,
+      )
+    ) {
       if (isJsonRequest) {
         return jsonValidationError('create', table.name, {
           _form: 'Invalid or expired form. Please try again.',
@@ -1768,7 +1780,13 @@ export async function handleUpdate(ctx: RouteContext): Promise<Response> {
 
     // Validate CSRF token
     const csrfToken = getCsrfTokenFromFormData(formData);
-    if (!await validateCsrfToken(csrfToken, options.csrfSecret)) {
+    if (
+      !await validateCsrfToken(
+        csrfToken,
+        options.csrfSecret,
+        ctx.csrfSession ?? null,
+      )
+    ) {
       if (isJsonRequest) {
         return jsonValidationError('update', table.name, {
           _form: 'Invalid or expired form. Please try again.',
@@ -2197,7 +2215,13 @@ export async function handleDelete(ctx: RouteContext): Promise<Response> {
   if (request.method === 'POST') {
     const formData = await parseFormData(request);
     const csrfToken = getCsrfTokenFromFormData(formData);
-    if (!await validateCsrfToken(csrfToken, options.csrfSecret)) {
+    if (
+      !await validateCsrfToken(
+        csrfToken,
+        options.csrfSecret,
+        ctx.csrfSession ?? null,
+      )
+    ) {
       if (isJsonRequest) {
         return jsonValidationError('delete', table.name, {
           _form: 'Invalid or expired form. Please try again.',
@@ -2413,7 +2437,10 @@ async function renderCreateForm(
   const manyToManyData = await fetchManyToManyData(options, table, undefined);
 
   // Generate CSRF and source tokens
-  const csrfToken = await generateCsrfToken(options.csrfSecret);
+  const csrfToken = await generateCsrfToken(
+    options.csrfSecret,
+    ctx.csrfSession ?? null,
+  );
   const sourceToken = await generateSourceToken(SOURCE.CMS, options.csrfSecret);
 
   // Check if any writable fields are file fields
@@ -2577,7 +2604,10 @@ async function renderEditForm(
   const manyToManyData = await fetchManyToManyData(options, table, recordId);
 
   // Generate CSRF and source tokens
-  const csrfToken = await generateCsrfToken(options.csrfSecret);
+  const csrfToken = await generateCsrfToken(
+    options.csrfSecret,
+    ctx.csrfSession ?? null,
+  );
   const sourceToken = await generateSourceToken(SOURCE.CMS, options.csrfSecret);
 
   // Check if any writable fields are file fields

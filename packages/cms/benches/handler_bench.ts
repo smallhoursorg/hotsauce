@@ -152,7 +152,7 @@ Deno.bench(
 const deleteCreated = sqlite.prepare('DELETE FROM posts WHERE id > ?');
 
 Deno.bench('e2e: POST /admin/posts/new — create (form submit)', async (b) => {
-  const csrfToken = await generateCsrfToken(BENCH_CSRF_SECRET);
+  const csrfToken = await generateCsrfToken(BENCH_CSRF_SECRET, null);
   const sourceToken = await generateSourceToken(SOURCE.CMS, BENCH_CSRF_SECRET);
   const form = new FormData();
   form.append('title', 'Bench post');

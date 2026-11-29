@@ -51,7 +51,7 @@ function jsonRequest(url: string, options: RequestInit = {}): Request {
 async function createFormDataBody(
   data: Record<string, string>,
 ): Promise<{ body: FormData; csrfToken: string }> {
-  const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+  const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
   const sourceToken = await generateSourceToken(SOURCE.CMS, TEST_CSRF_SECRET);
   const formData = createFormData({
     ...data,

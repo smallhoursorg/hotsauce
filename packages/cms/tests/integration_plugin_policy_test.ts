@@ -719,7 +719,10 @@ Deno.test({
         // Alice (user 1) accessing her own post (authorId=1)
         const alicePayload = createJwtPayload('1');
         const aliceToken = await signJwt(alicePayload, AUTH_SECRET);
-        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+        const csrfToken = await generateCsrfToken(
+          TEST_CSRF_SECRET,
+          alicePayload,
+        );
 
         const request = new Request(
           'http://localhost/admin/storage/posts/1/body',
@@ -801,7 +804,10 @@ Deno.test({
         // Alice (user 1) trying to access Bob's post (authorId=2)
         const alicePayload = createJwtPayload('1');
         const aliceToken = await signJwt(alicePayload, AUTH_SECRET);
-        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+        const csrfToken = await generateCsrfToken(
+          TEST_CSRF_SECRET,
+          alicePayload,
+        );
 
         const request = new Request(
           'http://localhost/admin/storage/posts/1/body',
@@ -885,7 +891,7 @@ Deno.test({
 
         const payload = createJwtPayload('1');
         const token = await signJwt(payload, AUTH_SECRET);
-        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, payload);
 
         // POST to body column which is not writable
         const request = new Request(
@@ -977,7 +983,10 @@ Deno.test({
         // With the fix (POST uses 'update'), this should be blocked
         const alicePayload = createJwtPayload('1');
         const aliceToken = await signJwt(alicePayload, AUTH_SECRET);
-        const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+        const csrfToken = await generateCsrfToken(
+          TEST_CSRF_SECRET,
+          alicePayload,
+        );
 
         const request = new Request(
           'http://localhost/admin/storage/posts/1/body',

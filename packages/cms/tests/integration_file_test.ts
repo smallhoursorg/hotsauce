@@ -80,7 +80,7 @@ Deno.test('integration: file upload tests', async (t) => {
     await resetDb();
 
     const handler = createHandler();
-    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
     const sourceToken = await generateSourceToken(SOURCE.CMS, TEST_CSRF_SECRET);
 
     const formData = new FormData();
@@ -219,7 +219,7 @@ Deno.test('integration: file upload tests', async (t) => {
     });
 
     const handler = createHandler();
-    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
     const sourceToken = await generateSourceToken(SOURCE.CMS, TEST_CSRF_SECRET);
 
     // Submit with _clear_avatar=1
@@ -274,7 +274,7 @@ Deno.test('integration: file upload tests', async (t) => {
         schema: schemaWithFiles,
         basePath: '/admin',
       });
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -304,7 +304,7 @@ Deno.test('integration: file upload tests', async (t) => {
     await resetDb();
 
     const handler = createHandler();
-    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
     const sourceToken = await generateSourceToken(SOURCE.CMS, TEST_CSRF_SECRET);
 
     // Document field has maxSize of 1MB, create a larger file
@@ -336,7 +336,7 @@ Deno.test('integration: file upload tests', async (t) => {
     await resetDb();
 
     const handler = createHandler();
-    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
     const sourceToken = await generateSourceToken(SOURCE.CMS, TEST_CSRF_SECRET);
 
     // Document field accepts only PDF
@@ -366,7 +366,7 @@ Deno.test('integration: file upload tests', async (t) => {
     await resetDb();
 
     const handler = createHandler();
-    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
     const sourceToken = await generateSourceToken(SOURCE.CMS, TEST_CSRF_SECRET);
 
     const formData = new FormData();
@@ -545,7 +545,7 @@ Deno.test('integration: file upload tests', async (t) => {
     });
 
     const handler = createHandler();
-    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
     const sourceToken = await generateSourceToken(SOURCE.CMS, TEST_CSRF_SECRET);
 
     // Upload a new avatar (PDF pretending to be image for size difference)
@@ -1249,7 +1249,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
     await resetDb();
 
     const handler = createHandler();
-    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
     const sourceToken = await generateSourceToken(SOURCE.CMS, TEST_CSRF_SECRET);
 
     // Attempt to submit a file reference with a storage key during CREATE
@@ -1290,7 +1290,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
       await resetDb();
 
       const handler = createHandler();
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -1335,7 +1335,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
       await db.insert(profiles).values({ name: 'Original Profile' });
 
       const handler = createHandlerWithStorage();
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -1374,7 +1374,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
     await db.insert(profiles).values({ name: 'Target Profile' });
 
     const handler = createHandlerWithStorage();
-    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
     const sourceToken = await generateSourceToken(SOURCE.CMS, TEST_CSRF_SECRET);
 
     // Key from a different table
@@ -1411,7 +1411,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
       await db.insert(profiles).values({ name: 'Storage Mismatch' });
 
       const handler = createHandlerWithStorage();
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -1452,7 +1452,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
       await db.insert(profiles).values({ name: 'Missing Storage' });
 
       const handler = createHandlerWithStorage();
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -1492,7 +1492,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
       await db.insert(profiles).values({ name: 'Valid Update' });
 
       const handler = createHandlerWithStorage();
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -1577,7 +1577,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
         storage: (ctx) => ctx.column === 'avatar' ? 'archive' : 's3',
       });
 
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -1659,7 +1659,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
         storage: (ctx) => ctx.column === 'avatar' ? 'archive' : 's3',
       });
 
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -1702,7 +1702,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
 
       // Handler without storage — all file columns use inline DB storage
       const handler = createHandler();
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -1767,7 +1767,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
         storage: () => 'nonexistent',
       });
 
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -1852,7 +1852,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
         },
       });
 
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const formData = new FormData();
       formData.append('__cms_csrf', csrfToken);
 
@@ -1927,7 +1927,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
         },
       });
 
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const formData = new FormData();
       formData.append('__cms_csrf', csrfToken);
 
@@ -1999,7 +1999,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
         },
       });
 
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const formData = new FormData();
       formData.append('__cms_csrf', csrfToken);
 
@@ -2067,7 +2067,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
         storage: 's3',
       });
 
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -2173,7 +2173,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
         storage: 's3',
       });
 
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -2274,7 +2274,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
         storage: 's3',
       });
 
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -2359,7 +2359,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
         },
       });
 
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -2446,7 +2446,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
         storage: 's3',
       });
 
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -2541,7 +2541,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
         },
       });
 
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -2646,7 +2646,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
         storage: 's3',
       });
 
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const sourceToken = await generateSourceToken(
         SOURCE.CMS,
         TEST_CSRF_SECRET,
@@ -2876,7 +2876,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
         },
       });
 
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const formData = new FormData();
       formData.append('__cms_csrf', csrfToken);
 
@@ -2945,7 +2945,7 @@ Deno.test('integration: file key tampering prevention', async (t) => {
         storage: 's3',
       });
 
-      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
       const formData = new FormData();
       formData.append('__cms_csrf', csrfToken);
 

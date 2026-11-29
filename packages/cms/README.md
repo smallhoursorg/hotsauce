@@ -96,8 +96,8 @@ openssl rand -base64 32
 | `CmsAuthOptions`                 | Auth configuration type                                |
 | `Handler`                        | `(Request) => Response` type                           |
 | `CrudAction`                     | `'list' \| 'read' \| 'create' \| 'update' \| 'delete'` |
-| `generateCsrfToken()`            | Generate signed CSRF token                             |
-| `validateCsrfToken(token)`       | Validate CSRF token (signature + expiry)               |
+| `generateCsrfToken()`            | Generate signed, session-bound CSRF token              |
+| `validateCsrfToken(token)`       | Validate CSRF token (signature, session + expiry)      |
 | `getEnv(key)`                    | Get environment variable (cross-runtime)               |
 | `requireEnv(key, desc)`          | Get required env var or throw                          |
 | `PasswordProvider`               | Password-based auth with optional 2FA                  |
@@ -454,16 +454,19 @@ Notes:
 
 ### `csrf.ts` - CSRF Protection
 
-| Export                             | Purpose                                           |
-| ---------------------------------- | ------------------------------------------------- |
-| `generateCsrfToken(secret)`        | Generate HMAC-SHA256 signed token (4-hour expiry) |
-| `validateCsrfToken(token, secret)` | Validate signature and check expiry               |
-| `getCsrfTokenFromFormData(data)`   | Extract `__cms_csrf` field from form              |
-| `getCsrfTokenFromHeader(request)`  | Extract `X-CSRF-Token` header from request        |
+| Export                                      | Purpose                                                              |
+| ------------------------------------------- | -------------------------------------------------------------------- |
+| `generateCsrfToken(secret, session)`        | Generate HMAC-SHA256 signed token bound to a session (4-hour expiry) |
+| `validateCsrfToken(token, secret, session)` | Validate signature and session, check expiry                         |
+| `getCsrfTokenFromFormData(data)`            | Extract `__cms_csrf` field from form                                 |
+| `getCsrfTokenFromHeader(request)`           | Extract `X-CSRF-Token` header from request                           |
+| `CsrfSession`                               | `{ sub, iat }` — satisfied by the verified `JwtPayload`              |
 
 **Token Format:** `timestamp.random.signature`
 
 Tokens are signed with HMAC-SHA256 using `crypto.subtle` (Web Crypto API). They are automatically validated on all POST operations (create, update, delete). Invalid or expired tokens show an error message and block the operation.
+
+The signature also covers the session (`sub` and `iat` of the JWT), which is not part of the token itself. A token only validates for the session it was generated for: one issued on the login page (`session: null`) or to another user is rejected on authenticated routes. With a custom `isAuthenticated` callback there is no JWT, so the CMS passes `null` and tokens are not bound to a user.
 
 **Example:**
 
@@ -473,13 +476,13 @@ import { generateCsrfToken, validateCsrfToken } from '@hotsauce/cms';
 // Load secret from environment
 const secret = Deno.env.get('CSRF_SECRET')!;
 
-// Generate token for forms (async)
-const token = await generateCsrfToken(secret);
+// Generate token for forms (async), bound to the verified JWT payload
+const token = await generateCsrfToken(secret, jwtPayload);
 // → "lq2abc.0123456789abcdef...signature"
 
-// Validate on submit (async)
-const isValid = await validateCsrfToken(token, secret);
-// → true (if signature matches and not expired)
+// Validate on submit (async) against the submitting request's session
+const isValid = await validateCsrfToken(token, secret, jwtPayload);
+// → true (if signature matches, same session and not expired)
 ```
 
 ### `crud-helpers.ts` - CRUD Helpers

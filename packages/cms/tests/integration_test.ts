@@ -121,7 +121,7 @@ Deno.test('integration: basic CRUD tests', async (t) => {
     await resetDb();
     const handler = createHandler();
 
-    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
     const sourceToken = await generateSourceToken(SOURCE.CMS, TEST_CSRF_SECRET);
     const formData = createFormData({
       __cms_csrf: csrfToken,
@@ -222,7 +222,7 @@ Deno.test('integration: basic CRUD tests', async (t) => {
 
     const handler = createHandler();
 
-    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
     const sourceToken = await generateSourceToken(SOURCE.CMS, TEST_CSRF_SECRET);
     const formData = createFormData({
       __cms_csrf: csrfToken,
@@ -260,7 +260,7 @@ Deno.test('integration: basic CRUD tests', async (t) => {
 
     const handler = createHandler();
 
-    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
     const formData = createFormData({
       __cms_csrf: csrfToken,
     });
@@ -357,7 +357,7 @@ Deno.test('integration: basic CRUD tests', async (t) => {
 
     const handler = createHandler();
 
-    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET);
+    const csrfToken = await generateCsrfToken(TEST_CSRF_SECRET, null);
     const sourceToken = await generateSourceToken(SOURCE.CMS, TEST_CSRF_SECRET);
     const formData = createFormData({
       __cms_csrf: csrfToken,

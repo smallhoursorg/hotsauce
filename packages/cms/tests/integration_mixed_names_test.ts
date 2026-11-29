@@ -150,7 +150,7 @@ Deno.test('integration: columns whose DB name differs from property name', async
 
   async function tokens() {
     return {
-      __cms_csrf: await generateCsrfToken(TEST_CSRF_SECRET),
+      __cms_csrf: await generateCsrfToken(TEST_CSRF_SECRET, null),
       __cms_source: await generateSourceToken(SOURCE.CMS, TEST_CSRF_SECRET),
     };
   }
@@ -468,7 +468,7 @@ Deno.test('integration: columns whose DB name differs from property name', async
           return 'fs';
         },
       });
-      const csrf = await generateCsrfToken(TEST_CSRF_SECRET);
+      const csrf = await generateCsrfToken(TEST_CSRF_SECRET, null);
 
       // 1. renderField: the edit form links to the plugin upload page by property name
       const edit = await handler(

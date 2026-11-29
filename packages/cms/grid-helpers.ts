@@ -153,7 +153,10 @@ export async function buildGridPanelData(
   }
 
   // Generate tokens
-  const csrfToken = await generateCsrfToken(options.csrfSecret);
+  const csrfToken = await generateCsrfToken(
+    options.csrfSecret,
+    ctx.csrfSession ?? null,
+  );
   const sourceToken = await generateSourceToken(SOURCE.CMS, options.csrfSecret);
 
   // Check if any writable fields are file fields
