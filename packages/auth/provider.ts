@@ -229,9 +229,9 @@ export class PasswordProvider implements AuthProvider {
     if (!identity || !password) {
       return null;
     }
-    // No user can match these, and querying with them would fail as a
-    // database error: a multipart field can be a File, and Postgres rejects
-    // NUL in text
+    // No user can match these, and some databases reject them as query
+    // values: a multipart field can be a File, and NUL isn't valid in text
+    // everywhere
     if (typeof identity !== 'string' || identity.includes('\0')) {
       return null;
     }
