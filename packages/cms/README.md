@@ -1870,11 +1870,22 @@ const handler = createCmsHandler({
   schema,
   auth: {
     provider: new PasswordProvider({ db, usersTable: schema.adminUsers }),
-    // policiesFromSchema reads $cms() hints and generates column write policies
-    policies: policiesFromSchema(schema, {
-      // Additional row policies are merged (user policies take precedence)
-      pages: ownedBy(schema.pages, 'authorId'),
-    }),
+  },
+  // policiesFromSchema reads $cms() hints and generates column write policies
+  policies: policiesFromSchema(schema, {
+    // A plain policy becomes the row policy; generated column policies are kept
+    pages: ownedBy(schema.pages, 'authorId'),
+  }),
+});
+```
+
+A plain policy (a function or per-action object) for a table becomes that table's `row` policy and the generated `columns` are kept. To change a generated column policy, pass a `TablePolicy` with an entry for that column; user column policies replace generated ones column by column:
+
+```ts
+policiesFromSchema(schema, {
+  pages: {
+    row: ownedBy(schema.pages, 'authorId'),
+    columns: { content: { write: () => true } }, // lift the puck-only restriction
   },
 });
 ```
@@ -1888,7 +1899,7 @@ For `content: json().$cms({ plugins: { puck: true } })`, the generated policy is
   pages: {
     columns: {
       content: {
-        write: (ctx) => ctx.source === 'plugin:puck' || !ctx.source,
+        write: (ctx) => ctx.source === 'plugin:puck',
       },
     },
   },
@@ -1896,7 +1907,7 @@ For `content: json().$cms({ plugins: { puck: true } })`, the generated policy is
 ```
 
 - `ctx.source === 'plugin:puck'` — allows the Puck plugin to write
-- `!ctx.source` — allows legacy requests without source tokens (backwards compatible)
+- A request without a source token is denied
 
 **Why use `policiesFromSchema`?**
 

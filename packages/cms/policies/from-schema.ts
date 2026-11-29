@@ -4,6 +4,7 @@
 import { getTableColumns, getTableName, isTable } from 'drizzle-orm';
 import type { PluginColumnConfig } from '@hotsauce/core';
 import { pluginSource } from '../tokens/source.ts';
+import { isTablePolicy } from './apply.ts';
 import type {
   ColumnPolicies,
   Policies,
@@ -49,8 +50,9 @@ function isSourceAllowed(
  * Deep merge policies, with user policies taking precedence.
  *
  * For each table:
- * - If user provides a simple Policy, it replaces the generated one
- * - If user provides a TablePolicy, it's merged at the row/columns level
+ * - A simple Policy from the user becomes the row policy; generated column
+ *   policies are kept
+ * - A TablePolicy from the user is merged at the row/columns level
  * - Column policies from user override generated ones for the same column
  */
 function mergePolicies(
@@ -63,24 +65,16 @@ function mergePolicies(
     const existingPolicy = result[tableName];
 
     // No existing policy? Use user's directly
-    if (!existingPolicy) {
+    if (!isTablePolicy(existingPolicy)) {
       result[tableName] = userPolicy;
       continue;
     }
 
-    // User provides a simple Policy (function or ActionPolicies)
-    if (
-      typeof userPolicy === 'function' ||
-      !('row' in userPolicy || 'columns' in userPolicy)
-    ) {
-      // Replace entirely - user takes precedence
-      result[tableName] = userPolicy;
-      continue;
-    }
-
-    // Both are TablePolicy - merge them
-    const existingTablePolicy = existingPolicy as TablePolicy;
-    const userTablePolicy = userPolicy as TablePolicy;
+    const existingTablePolicy = existingPolicy;
+    // A simple Policy (function or ActionPolicies) is the row policy
+    const userTablePolicy: TablePolicy = isTablePolicy(userPolicy)
+      ? userPolicy
+      : { row: userPolicy };
 
     const mergedTablePolicy: TablePolicy = {};
 
@@ -132,7 +126,7 @@ function mergePolicies(
  *   schema,
  *   auth: { provider },
  *   policies: policiesFromSchema(schema, {
- *     // Additional row policies
+ *     // Becomes the row policy; the generated `content` restriction is kept
  *     pages: ownedBy(schema.pages, 'authorId'),
  *   }),
  * });
@@ -143,7 +137,8 @@ function mergePolicies(
  * 1. Iterates through all tables in the schema
  * 2. For each column with `$cms({ plugins: {...} })`, extracts allowed plugins
  * 3. Generates a `write` policy that checks `ctx.source` against allowed plugins
- * 4. Merges with user-provided policies (user wins on conflict)
+ * 4. Merges with user-provided policies (user wins on conflict for the row
+ *    policy and for each column)
  *
  * **Default behavior:**
  *
