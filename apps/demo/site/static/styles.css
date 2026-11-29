@@ -318,7 +318,8 @@ a:hover {
 .prose a {
   color: var(--color-primary);
 }
-.prose ul, .prose ol {
+.prose ul,
+.prose ol {
   margin: 0 0 1.25rem 1.5rem;
 }
 .prose li {
