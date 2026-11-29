@@ -1455,38 +1455,55 @@ export function createCmsHandler(options: CmsOptions): Handler {
         validateCsrfToken,
       };
 
+      const accountError = (err: unknown): Response => {
+        const error = err instanceof Error ? err : new Error(String(err));
+        opts.onError?.(error, {
+          source: 'handler',
+          request,
+          url,
+          route: null,
+          action: undefined,
+        });
+        return new Response('Internal Server Error', {
+          status: 500,
+          headers: opts.securityHeaders,
+        });
+      };
+
       // GET /account - Account settings page
       if (pathname === accountPath && request.method === 'GET') {
-        return handleAccountPage(request, accountCtx);
+        return handleAccountPage(request, accountCtx).catch(accountError);
       }
 
       // GET /account/password - Password change form
       if (pathname === `${accountPath}/password` && request.method === 'GET') {
-        return handlePasswordChangeForm(request, accountCtx);
+        return handlePasswordChangeForm(request, accountCtx).catch(
+          accountError,
+        );
       }
 
       // POST /account/password - Process password change
       if (pathname === `${accountPath}/password` && request.method === 'POST') {
-        return handlePasswordChange(request, accountCtx);
+        return handlePasswordChange(request, accountCtx).catch(accountError);
       }
 
       // GET /account/2fa - 2FA setup page
       if (pathname === `${accountPath}/2fa` && request.method === 'GET') {
-        return handle2FASetupForm(request, accountCtx);
+        return handle2FASetupForm(request, accountCtx).catch(accountError);
       }
 
       // POST /account/2fa/enable - Enable 2FA
       if (
         pathname === `${accountPath}/2fa/enable` && request.method === 'POST'
       ) {
-        return handle2FAEnable(request, accountCtx);
+        return handle2FAEnable(request, accountCtx).catch(accountError);
       }
 
       // POST /account/2fa/disable - Disable 2FA
       if (
         pathname === `${accountPath}/2fa/disable` && request.method === 'POST'
       ) {
-        return handle2FADisable(request, accountCtx);
+        return handle2FADisable(request, accountCtx).catch(accountError);
       }
     }
 

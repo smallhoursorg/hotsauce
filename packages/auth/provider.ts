@@ -99,6 +99,10 @@ export interface PasswordProviderOptions {
  * - Token binds to specific user ID, preventing reuse
  * - Rate limiting should be implemented by the server (e.g., fail2ban, middleware)
  *
+ * Database failures throw an Error naming the method that failed. The driver
+ * error is not attached: its message and query params can contain the
+ * identity, password hash or TOTP secret.
+ *
  * Environment variables:
  * - CMS_2FA_SECRET: Fallback for challengeSecret option (32+ chars)
  *
@@ -281,7 +285,7 @@ export class PasswordProvider implements AuthProvider {
         },
       };
     } catch {
-      return null;
+      throw new Error('PasswordProvider.authenticate: database query failed');
     }
   }
 
@@ -423,7 +427,7 @@ export class PasswordProvider implements AuthProvider {
           : undefined,
       };
     } catch {
-      return null;
+      throw new Error('PasswordProvider.getUser: database query failed');
     }
   }
 
@@ -435,10 +439,14 @@ export class PasswordProvider implements AuthProvider {
     passwordHash: string,
   ): Promise<void> {
     const idCol = this.usersTable[this.idColumn];
-    await this.db
-      .update(this.usersTable)
-      .set({ [this.passwordColumn]: passwordHash })
-      .where(eq(idCol, userId));
+    try {
+      await this.db
+        .update(this.usersTable)
+        .set({ [this.passwordColumn]: passwordHash })
+        .where(eq(idCol, userId));
+    } catch {
+      throw new Error('PasswordProvider.setPassword: database query failed');
+    }
   }
 
   /**
@@ -460,7 +468,7 @@ export class PasswordProvider implements AuthProvider {
       const user = results[0] as { totpSecret?: string | null } | undefined;
       return user?.totpSecret ?? null;
     } catch {
-      return null;
+      throw new Error('PasswordProvider.getTotpSecret: database query failed');
     }
   }
 
@@ -479,10 +487,14 @@ export class PasswordProvider implements AuthProvider {
     }
 
     const idCol = this.usersTable[this.idColumn];
-    await this.db
-      .update(this.usersTable)
-      .set({ [this.totpSecretColumn]: secret })
-      .where(eq(idCol, userId));
+    try {
+      await this.db
+        .update(this.usersTable)
+        .set({ [this.totpSecretColumn]: secret })
+        .where(eq(idCol, userId));
+    } catch {
+      throw new Error('PasswordProvider.setTotpSecret: database query failed');
+    }
   }
 
   /**
@@ -536,8 +548,8 @@ export class PasswordProvider implements AuthProvider {
         return null;
       }
 
-      // Verify TOTP code
-      const valid = await verifyTOTP(code, user.totpSecret);
+      // A malformed stored secret fails verification like a wrong code
+      const valid = await verifyTOTP(code, user.totpSecret).catch(() => false);
 
       if (!valid) {
         return null;
@@ -552,7 +564,9 @@ export class PasswordProvider implements AuthProvider {
         },
       };
     } catch {
-      return null;
+      throw new Error(
+        'PasswordProvider.authenticate: database query failed during 2FA verification',
+      );
     }
   }
 }

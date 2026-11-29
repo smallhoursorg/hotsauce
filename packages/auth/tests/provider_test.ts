@@ -15,6 +15,7 @@ import { pgTable, serial, text, varchar } from 'drizzle-orm/pg-core';
 import { PasswordProvider } from '../provider.ts';
 import { hashPassword } from '../password.ts';
 import { generateTOTP, generateTOTPSecret } from '../totp.ts';
+import { createChallengeToken } from '../challenge.ts';
 
 // ─────────────────────────────────────────────────────────────
 // Test schema
@@ -438,6 +439,34 @@ Deno.test('PasswordProvider: 2FA fails with invalid challenge token', async () =
   assertEquals(result, null);
 });
 
+Deno.test('PasswordProvider: 2FA fails with malformed stored secret', async () => {
+  const db = await getSharedDb();
+  const email = uniqueEmail('2famalformed');
+  await createTestUser(db, email, 'password123', { totpSecret: 'not-base32!' });
+
+  const provider = new PasswordProvider({
+    db,
+    usersTable: users,
+    totpSecretColumn: 'totpSecret',
+    challengeSecret: TEST_SECRET,
+  });
+
+  const phase1 = await provider.authenticate({
+    identity: email,
+    password: 'password123',
+  });
+
+  assertExists(phase1);
+  if (phase1.status !== 'pending_2fa') throw new Error('Expected pending_2fa');
+
+  const phase2 = await provider.authenticate({
+    totpCode: '000000',
+    challengeToken: phase1.challenge,
+  });
+
+  assertEquals(phase2, null);
+});
+
 // ─────────────────────────────────────────────────────────────
 // Account management tests
 // ─────────────────────────────────────────────────────────────
@@ -620,6 +649,84 @@ Deno.test('PasswordProvider: getTotpSecret returns null when no secret', async (
 
   const result = await provider.getTotpSecret(userId);
   assertEquals(result, null);
+});
+
+// ─────────────────────────────────────────────────────────────
+// Database error tests
+// ─────────────────────────────────────────────────────────────
+
+// Never created in the database, so every query against it fails
+const missingUsers = pgTable('missing_users', {
+  id: serial('id').primaryKey(),
+  email: varchar('email', { length: 255 }).notNull().unique(),
+  passwordHash: text('password_hash').notNull(),
+  totpSecret: text('totp_secret'),
+});
+
+async function createFailingProvider() {
+  return new PasswordProvider({
+    db: await getSharedDb(),
+    usersTable: missingUsers,
+    totpSecretColumn: 'totpSecret',
+    challengeSecret: TEST_SECRET,
+  });
+}
+
+async function assertDatabaseError(
+  fn: () => Promise<unknown>,
+  message: string,
+) {
+  const error = await assertRejects(fn, Error);
+  assertEquals(error.message, message);
+  assertEquals(error.cause, undefined);
+}
+
+Deno.test('PasswordProvider: authenticate throws on database error', async () => {
+  const provider = await createFailingProvider();
+
+  await assertDatabaseError(
+    () =>
+      provider.authenticate({
+        identity: uniqueEmail('dberror'),
+        password: 'password123',
+      }),
+    'PasswordProvider.authenticate: database query failed',
+  );
+});
+
+Deno.test('PasswordProvider: 2FA phase throws on database error', async () => {
+  const provider = await createFailingProvider();
+  const challengeToken = await createChallengeToken(1, TEST_SECRET);
+
+  await assertDatabaseError(
+    () => provider.authenticate({ totpCode: '123456', challengeToken }),
+    'PasswordProvider.authenticate: database query failed during 2FA verification',
+  );
+});
+
+Deno.test('PasswordProvider: account methods throw on database error', async () => {
+  const provider = await createFailingProvider();
+
+  await assertDatabaseError(
+    () => provider.getUser(1),
+    'PasswordProvider.getUser: database query failed',
+  );
+  await assertDatabaseError(
+    () => provider.getTotpSecret(1),
+    'PasswordProvider.getTotpSecret: database query failed',
+  );
+  await assertDatabaseError(
+    () => provider.userHas2FA(1),
+    'PasswordProvider.getTotpSecret: database query failed',
+  );
+  await assertDatabaseError(
+    () => provider.setPassword(1, precomputedHashes.password!),
+    'PasswordProvider.setPassword: database query failed',
+  );
+  await assertDatabaseError(
+    () => provider.setTotpSecret(1, generateTOTPSecret()),
+    'PasswordProvider.setTotpSecret: database query failed',
+  );
 });
 
 // ─────────────────────────────────────────────────────────────

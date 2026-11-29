@@ -285,6 +285,11 @@ interface PasswordProvider {
 }
 ```
 
+`null` means the user wasn't found or the credentials are wrong. Database
+failures throw an `Error` naming the method (e.g.
+`PasswordProvider.getUser: database query failed`) without the driver error
+attached, so the CMS reports them via `onError` and responds 500.
+
 ### 2FA Setup Flow (Stateless)
 
 The 2FA setup uses a stateless flow with signed tokens:
