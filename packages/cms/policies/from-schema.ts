@@ -64,7 +64,7 @@ function mergePolicies(
   for (const [tableName, userPolicy] of Object.entries(userProvided)) {
     const existingPolicy = result[tableName];
 
-    // No existing policy? Use user's directly
+    // No existing table policy to merge into? Use user's directly
     if (!isTablePolicy(existingPolicy)) {
       result[tableName] = userPolicy;
       continue;
