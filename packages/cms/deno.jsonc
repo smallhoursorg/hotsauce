@@ -1,6 +1,6 @@
 {
   "name": "@hotsauce/cms",
-  "version": "0.1.13",
+  "version": "0.2.0-rc.1",
   "exports": "./mod.ts",
   "publish": {
     "include": [
