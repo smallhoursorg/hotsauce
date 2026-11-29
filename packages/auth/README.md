@@ -310,6 +310,8 @@ This approach requires no server-side session storage.
 - **16-byte random salt** - Prevents rainbow table attacks
 - **32-byte derived key** - 256-bit security
 - **Constant-time comparison** - Prevents timing attacks
+- **Uniform login cost** - Unknown identities run the same PBKDF2 check, so
+  response time doesn't reveal which accounts exist
 
 ### TOTP
 

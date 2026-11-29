@@ -11,7 +11,7 @@ import type {
   PasswordCredentials,
   TwoFactorCredentials,
 } from './types.ts';
-import { verifyPassword } from './password.ts';
+import { DUMMY_PASSWORD_HASH, verifyPassword } from './password.ts';
 import { verifyTOTP } from './totp.ts';
 import { createChallengeToken, verifyChallengeToken } from './challenge.ts';
 
@@ -226,63 +226,58 @@ export class PasswordProvider implements AuthProvider {
       return null;
     }
 
-    try {
-      // Query user by identity column
-      const identityCol = this.usersTable[this.identityColumn];
-      const results = await this.db
-        .select()
-        .from(this.usersTable)
-        .where(eq(identityCol, identity))
-        .limit(1);
+    // Query user by identity column
+    const identityCol = this.usersTable[this.identityColumn];
+    const results = await this.db
+      .select()
+      .from(this.usersTable)
+      .where(eq(identityCol, identity))
+      .limit(1);
 
-      const user = results[0] as Record<string, unknown> | undefined;
-      if (!user) {
-        return null;
-      }
+    const user = results[0] as Record<string, unknown> | undefined;
 
-      // Verify password
-      const storedHash = user[this.passwordColumn] as string | undefined;
-      const dummyHash =
-        '$pbkdf2-sha256$600000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-      const valid = await verifyPassword(password, storedHash ?? dummyHash);
-      if (!valid || !storedHash) {
-        return null;
-      }
-
-      // Check if user has 2FA enabled
-      if (this.twoFactorEnabled && this.totpSecretColumn) {
-        const totpSecret = user[this.totpSecretColumn] as string | null;
-
-        if (totpSecret && this._challengeSecret) {
-          // Create signed challenge token for phase 2
-          const userId = user[this.idColumn] as string | number;
-          const challenge = await createChallengeToken(
-            userId,
-            this._challengeSecret,
-          );
-
-          return {
-            status: 'pending_2fa',
-            userId,
-            challenge,
-          };
-        }
-      }
-
-      // No 2FA configured - return full auth
-      return {
-        status: 'authenticated',
-        user: {
-          id: user[this.idColumn] as string | number,
-          identity: user[this.identityColumn] as string,
-          role: this.roleColumn
-            ? (user[this.roleColumn] as string | undefined)
-            : undefined,
-        },
-      };
-    } catch {
+    // Verify password. Unknown identities still pay the full PBKDF2 cost so
+    // response time doesn't reveal which identities exist.
+    const storedHash = user?.[this.passwordColumn] as string | undefined;
+    const valid = await verifyPassword(
+      password,
+      storedHash ?? DUMMY_PASSWORD_HASH,
+    );
+    if (!user || !storedHash || !valid) {
       return null;
     }
+
+    // Check if user has 2FA enabled
+    if (this.twoFactorEnabled && this.totpSecretColumn) {
+      const totpSecret = user[this.totpSecretColumn] as string | null;
+
+      if (totpSecret && this._challengeSecret) {
+        // Create signed challenge token for phase 2
+        const userId = user[this.idColumn] as string | number;
+        const challenge = await createChallengeToken(
+          userId,
+          this._challengeSecret,
+        );
+
+        return {
+          status: 'pending_2fa',
+          userId,
+          challenge,
+        };
+      }
+    }
+
+    // No 2FA configured - return full auth
+    return {
+      status: 'authenticated',
+      user: {
+        id: user[this.idColumn] as string | number,
+        identity: user[this.identityColumn] as string,
+        role: this.roleColumn
+          ? (user[this.roleColumn] as string | undefined)
+          : undefined,
+      },
+    };
   }
 
   async parseCredentials(
@@ -402,29 +397,25 @@ export class PasswordProvider implements AuthProvider {
    * Get user info by ID
    */
   async getUser(userId: string | number): Promise<AuthUser | null> {
-    try {
-      const idCol = this.usersTable[this.idColumn];
-      const results = await this.db
-        .select()
-        .from(this.usersTable)
-        .where(eq(idCol, userId))
-        .limit(1);
+    const idCol = this.usersTable[this.idColumn];
+    const results = await this.db
+      .select()
+      .from(this.usersTable)
+      .where(eq(idCol, userId))
+      .limit(1);
 
-      const user = results[0] as Record<string, unknown> | undefined;
-      if (!user) {
-        return null;
-      }
-
-      return {
-        id: user[this.idColumn] as string | number,
-        identity: user[this.identityColumn] as string,
-        role: this.roleColumn
-          ? (user[this.roleColumn] as string | undefined)
-          : undefined,
-      };
-    } catch {
+    const user = results[0] as Record<string, unknown> | undefined;
+    if (!user) {
       return null;
     }
+
+    return {
+      id: user[this.idColumn] as string | number,
+      identity: user[this.identityColumn] as string,
+      role: this.roleColumn
+        ? (user[this.roleColumn] as string | undefined)
+        : undefined,
+    };
   }
 
   /**
@@ -449,19 +440,15 @@ export class PasswordProvider implements AuthProvider {
       return null;
     }
 
-    try {
-      const idCol = this.usersTable[this.idColumn];
-      const results = await this.db
-        .select({ totpSecret: this.usersTable[this.totpSecretColumn] })
-        .from(this.usersTable)
-        .where(eq(idCol, userId))
-        .limit(1);
+    const idCol = this.usersTable[this.idColumn];
+    const results = await this.db
+      .select({ totpSecret: this.usersTable[this.totpSecretColumn] })
+      .from(this.usersTable)
+      .where(eq(idCol, userId))
+      .limit(1);
 
-      const user = results[0] as { totpSecret?: string | null } | undefined;
-      return user?.totpSecret ?? null;
-    } catch {
-      return null;
-    }
+    const user = results[0] as { totpSecret?: string | null } | undefined;
+    return user?.totpSecret ?? null;
   }
 
   /**
@@ -505,54 +492,50 @@ export class PasswordProvider implements AuthProvider {
       return null;
     }
 
-    try {
-      const idCol = this.usersTable[this.idColumn];
+    const idCol = this.usersTable[this.idColumn];
 
-      // Get user with TOTP secret and role
-      const selectFields: Record<string, unknown> = {
-        id: this.usersTable[this.idColumn],
-        totpSecret: this.usersTable[this.totpSecretColumn],
-        identity: this.usersTable[this.identityColumn],
-      };
+    // Get user with TOTP secret and role
+    const selectFields: Record<string, unknown> = {
+      id: this.usersTable[this.idColumn],
+      totpSecret: this.usersTable[this.totpSecretColumn],
+      identity: this.usersTable[this.identityColumn],
+    };
 
-      if (this.roleColumn && this.usersTable[this.roleColumn]) {
-        selectFields.role = this.usersTable[this.roleColumn];
-      }
+    if (this.roleColumn && this.usersTable[this.roleColumn]) {
+      selectFields.role = this.usersTable[this.roleColumn];
+    }
 
-      const results = await this.db
-        .select(selectFields)
-        .from(this.usersTable)
-        .where(eq(idCol, userId))
-        .limit(1);
+    const results = await this.db
+      .select(selectFields)
+      .from(this.usersTable)
+      .where(eq(idCol, userId))
+      .limit(1);
 
-      const user = results[0] as {
-        id: string | number;
-        totpSecret?: string | null;
-        role?: string;
-        identity?: string;
-      } | undefined;
+    const user = results[0] as {
+      id: string | number;
+      totpSecret?: string | null;
+      role?: string;
+      identity?: string;
+    } | undefined;
 
-      if (!user?.totpSecret) {
-        return null;
-      }
-
-      // Verify TOTP code
-      const valid = await verifyTOTP(code, user.totpSecret);
-
-      if (!valid) {
-        return null;
-      }
-
-      return {
-        status: 'authenticated',
-        user: {
-          id: user.id,
-          identity: user.identity ?? '',
-          role: user.role,
-        },
-      };
-    } catch {
+    if (!user?.totpSecret) {
       return null;
     }
+
+    // Verify TOTP code
+    const valid = await verifyTOTP(code, user.totpSecret);
+
+    if (!valid) {
+      return null;
+    }
+
+    return {
+      status: 'authenticated',
+      user: {
+        id: user.id,
+        identity: user.identity ?? '',
+        role: user.role,
+      },
+    };
   }
 }

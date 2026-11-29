@@ -15,6 +15,7 @@ import { pgTable, serial, text, varchar } from 'drizzle-orm/pg-core';
 import { PasswordProvider } from '../provider.ts';
 import { hashPassword } from '../password.ts';
 import { generateTOTP, generateTOTPSecret } from '../totp.ts';
+import { createChallengeToken } from '../challenge.ts';
 
 // ─────────────────────────────────────────────────────────────
 // Test schema
@@ -35,6 +36,14 @@ const basicUsers = pgTable('basic_users', {
   email: varchar('email', { length: 255 }).notNull().unique(),
   passwordHash: text('password_hash').notNull(),
   role: varchar('role', { length: 50 }),
+});
+
+// Never created in the database, so every query against it fails
+const missingUsers = pgTable('missing_users', {
+  id: serial('id').primaryKey(),
+  email: varchar('email', { length: 255 }).notNull().unique(),
+  passwordHash: text('password_hash').notNull(),
+  totpSecret: text('totp_secret'),
 });
 
 const TEST_SECRET = 'test-challenge-secret-at-least-32-characters';
@@ -138,6 +147,28 @@ async function createTestUser(
       .returning({ id: users.id });
     return result[0]!.id;
   }
+}
+
+// Records the parameters of every PBKDF2 derivation made while `fn` runs.
+// Asserting on these instead of wall-clock time keeps timing tests stable.
+async function recordPbkdf2Calls(fn: () => Promise<unknown>) {
+  const calls: { iterations: number; saltLength: number; bits: unknown }[] = [];
+  const original = crypto.subtle.deriveBits;
+  crypto.subtle.deriveBits = function (algorithm, baseKey, length) {
+    const params = algorithm as Pbkdf2Params;
+    calls.push({
+      iterations: params.iterations,
+      saltLength: params.salt.byteLength,
+      bits: length,
+    });
+    return original.call(this, algorithm, baseKey, length);
+  };
+  try {
+    await fn();
+  } finally {
+    crypto.subtle.deriveBits = original;
+  }
+  return calls;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -279,6 +310,27 @@ Deno.test('PasswordProvider: authenticate fails with unknown user', async () => 
   });
 
   assertEquals(result, null);
+});
+
+Deno.test('PasswordProvider: unknown user pays the same PBKDF2 cost as a known user', async () => {
+  const db = await getSharedDb();
+  const email = uniqueEmail('timing');
+  await createTestUser(db, email, 'password123', { table: 'basic' });
+
+  const provider = new PasswordProvider({ db, usersTable: basicUsers });
+
+  const knownCalls = await recordPbkdf2Calls(() =>
+    provider.authenticate({ identity: email, password: 'wrongpassword' })
+  );
+  const unknownCalls = await recordPbkdf2Calls(() =>
+    provider.authenticate({
+      identity: uniqueEmail('timing-unknown'),
+      password: 'wrongpassword',
+    })
+  );
+
+  assertEquals(knownCalls.length, 1);
+  assertEquals(unknownCalls, knownCalls);
 });
 
 Deno.test('PasswordProvider: authenticate fails with empty credentials', async () => {
@@ -620,6 +672,57 @@ Deno.test('PasswordProvider: getTotpSecret returns null when no secret', async (
 
   const result = await provider.getTotpSecret(userId);
   assertEquals(result, null);
+});
+
+// ─────────────────────────────────────────────────────────────
+// Database errors (must surface, not read as "invalid credentials")
+// ─────────────────────────────────────────────────────────────
+
+function createFailingProvider(db: ReturnType<typeof drizzle>) {
+  return new PasswordProvider({
+    db,
+    usersTable: missingUsers,
+    totpSecretColumn: 'totpSecret',
+    challengeSecret: TEST_SECRET,
+  });
+}
+
+Deno.test('PasswordProvider: authenticate propagates database errors', async () => {
+  const provider = createFailingProvider(await getSharedDb());
+
+  await assertRejects(
+    () =>
+      provider.authenticate({
+        identity: uniqueEmail('dberror'),
+        password: 'password123',
+      }),
+    Error,
+    'missing_users',
+  );
+});
+
+Deno.test('PasswordProvider: TOTP phase propagates database errors', async () => {
+  const provider = createFailingProvider(await getSharedDb());
+  const challengeToken = await createChallengeToken(1, TEST_SECRET);
+
+  await assertRejects(
+    () => provider.authenticate({ totpCode: '123456', challengeToken }),
+    Error,
+    'missing_users',
+  );
+});
+
+Deno.test('PasswordProvider: getUser propagates database errors', async () => {
+  const provider = createFailingProvider(await getSharedDb());
+
+  await assertRejects(() => provider.getUser(1), Error, 'missing_users');
+});
+
+Deno.test('PasswordProvider: getTotpSecret and userHas2FA propagate database errors', async () => {
+  const provider = createFailingProvider(await getSharedDb());
+
+  await assertRejects(() => provider.getTotpSecret(1), Error, 'missing_users');
+  await assertRejects(() => provider.userHas2FA(1), Error, 'missing_users');
 });
 
 // ─────────────────────────────────────────────────────────────

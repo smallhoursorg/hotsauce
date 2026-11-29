@@ -37,6 +37,15 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 /**
+ * Well-formed hash with the same parameters as `hashPassword()`. Verifying
+ * against it when an identity is unknown costs the same as a real check.
+ */
+export const DUMMY_PASSWORD_HASH: string =
+  `${HASH_PREFIX}${PBKDF2_ITERATIONS}$${
+    toBase64(new Uint8Array(SALT_LENGTH))
+  }$${toBase64(new Uint8Array(KEY_LENGTH))}`;
+
+/**
  * Base64 decode
  */
 function fromBase64(str: string): Uint8Array {

@@ -39,6 +39,9 @@ export interface AuthProvider {
    * Authenticate credentials and return result
    * @param credentials - Provider-specific credentials
    * @returns AuthResult: authenticated user, pending 2FA, or null if invalid
+   * @throws On infrastructure failures (e.g. the database is unreachable).
+   * Don't return null for these: the CMS reports thrown errors via `onError`
+   * and responds 500 rather than "invalid credentials".
    */
   authenticate(credentials: unknown): Promise<AuthResult>;
 

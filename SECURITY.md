@@ -97,6 +97,8 @@ scheme. Ensure your proxy sets `X-Forwarded-Proto: https`, otherwise the
 - **16-byte random salt** per password
 - **32-byte derived key** length
 - **Constant-time comparison** to prevent timing attacks
+- **Uniform login cost**: unknown identities run the same PBKDF2 verification
+  as known ones, so response time doesn't reveal which accounts exist
 
 **Best Practices:**
 

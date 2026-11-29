@@ -5,6 +5,7 @@ import { assertEquals, assertExists, assertStringIncludes } from '@std/assert';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { sql } from 'drizzle-orm';
+import { pgTable, serial, text, varchar } from 'drizzle-orm/pg-core';
 import {
   adminUsers,
   AUTH_SECRET,
@@ -15,7 +16,12 @@ import {
   TEST_CSRF_SECRET,
 } from './integration_helpers.ts';
 import { createCmsHandler } from '../mod.ts';
-import { hashPassword, PasswordProvider } from '@hotsauce/auth';
+import {
+  createJwtPayload,
+  hashPassword,
+  PasswordProvider,
+  signJwt,
+} from '@hotsauce/auth';
 
 Deno.test('integration: JWT auth tests', async (t) => {
   // Create single PGlite instance for all auth tests
@@ -327,6 +333,78 @@ Deno.test('integration: JWT auth tests', async (t) => {
       // Should redirect to dashboard, not show login form
       assertEquals(loginWhileAuthRes.status, 302);
       assertEquals(loginWhileAuthRes.headers.get('Location'), '/admin');
+    },
+  );
+
+  // Provider whose users table was never created, so every lookup fails
+  function createFailingAuthHandler(errors: Error[]) {
+    return createAuthHandler({
+      auth: {
+        secret: AUTH_SECRET,
+        provider: new PasswordProvider({
+          db,
+          usersTable: pgTable('missing_admin_users', {
+            id: serial('id').primaryKey(),
+            email: varchar('email', { length: 255 }).notNull(),
+            passwordHash: text('password_hash').notNull(),
+          }),
+        }),
+      },
+      onError: (error: Error) => errors.push(error),
+    });
+  }
+
+  await t.step(
+    'login reports database errors via onError, not as invalid credentials',
+    async () => {
+      const errors: Error[] = [];
+      const handler = createFailingAuthHandler(errors);
+
+      const loginPageRes = await handler(
+        new Request('http://localhost/admin/login'),
+      );
+      const loginHtml = await loginPageRes.text();
+      const csrfMatch = loginHtml.match(/name="__cms_csrf" value="([^"]+)"/);
+      const csrfToken = csrfMatch![1]!;
+
+      const loginRes = await handler(
+        new Request('http://localhost/admin/login', {
+          method: 'POST',
+          body: createFormData({
+            identity: 'admin@example.com',
+            password: 'admin123',
+            __cms_csrf: csrfToken,
+          }),
+        }),
+      );
+
+      assertEquals(loginRes.status, 500);
+      const html = await loginRes.text();
+      assertEquals(html.includes('Invalid email or password'), false);
+      assertEquals(errors.length, 1);
+      assertStringIncludes(errors[0]!.message, 'missing_admin_users');
+    },
+  );
+
+  await t.step(
+    'account routes report database errors via onError',
+    async () => {
+      const errors: Error[] = [];
+      const handler = createFailingAuthHandler(errors);
+      const token = await signJwt(
+        createJwtPayload(1, 'admin@example.com', 'admin'),
+        AUTH_SECRET,
+      );
+
+      const response = await handler(
+        new Request('http://localhost/admin/account', {
+          headers: { 'Cookie': `cms_token=${token}` },
+        }),
+      );
+
+      assertEquals(response.status, 500);
+      assertEquals(errors.length, 1);
+      assertStringIncludes(errors[0]!.message, 'missing_admin_users');
     },
   );
 
