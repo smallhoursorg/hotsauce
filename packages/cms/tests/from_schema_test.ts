@@ -6,11 +6,17 @@
 import { assertEquals } from '@std/assert';
 import { integer, json, pgTable, serial, text } from 'drizzle-orm/pg-core';
 import '../../core/extend/mod.ts'; // Enable $cms() method
+import { introspectTable } from '@hotsauce/core';
 import {
   getColumnPluginSources,
   policiesFromSchema,
 } from '../policies/from-schema.ts';
+import {
+  evaluateColumnPolicies,
+  extractColumnPolicies,
+} from '../policies/apply.ts';
 import type {
+  ActionPolicies,
   PolicyContext,
   PolicyFn,
   TablePolicy,
@@ -164,7 +170,7 @@ Deno.test('policiesFromSchema: merges with additional policies', () => {
   assertEquals('users' in policies, true);
 });
 
-Deno.test('policiesFromSchema: user policies take precedence for same table', () => {
+Deno.test('policiesFromSchema: simple user policy becomes row policy, generated columns kept', () => {
   // Custom policy that always denies - returning undefined is deny
   const customPolicy: PolicyFn = () => undefined;
 
@@ -172,8 +178,67 @@ Deno.test('policiesFromSchema: user policies take precedence for same table', ()
     pages: customPolicy,
   });
 
-  // User's simple policy should replace generated one
-  assertEquals(policies.pages, customPolicy);
+  const pagePolicy = policies.pages as TablePolicy;
+  assertEquals(pagePolicy.row, customPolicy);
+  assertEquals(Object.keys(pagePolicy.columns ?? {}), ['content']);
+});
+
+Deno.test('policiesFromSchema: ActionPolicies user policy becomes row policy, generated columns kept', () => {
+  const actionPolicies: ActionPolicies = { delete: () => undefined };
+
+  const policies = policiesFromSchema(testSchema, {
+    pages: actionPolicies,
+  });
+
+  const pagePolicy = policies.pages as TablePolicy;
+  assertEquals(pagePolicy.row, actionPolicies);
+  assertEquals(Object.keys(pagePolicy.columns ?? {}), ['content']);
+});
+
+Deno.test('policiesFromSchema: generated column restriction still applies after merging a row policy', async () => {
+  const policies = policiesFromSchema(testSchema, {
+    pages: ownedBy(pages, 'authorId'),
+  });
+
+  const { columns } = introspectTable(pages);
+  const columnPolicies = extractColumnPolicies(policies.pages);
+  const ctx = (source: string): PolicyContext => ({
+    user: { sub: 'user-1' },
+    request: new Request('http://localhost/admin/pages'),
+    source,
+  });
+
+  const cms = await evaluateColumnPolicies(columnPolicies, columns, ctx('cms'));
+  assertEquals(cms.writableColumns.includes('content'), false);
+  assertEquals(cms.writableColumns.includes('title'), true);
+
+  const puck = await evaluateColumnPolicies(
+    columnPolicies,
+    columns,
+    ctx('plugin:puck'),
+  );
+  assertEquals(puck.writableColumns.includes('content'), true);
+});
+
+Deno.test('policiesFromSchema: user columns can lift the generated restriction', async () => {
+  const policies = policiesFromSchema(testSchema, {
+    pages: {
+      row: ownedBy(pages, 'authorId'),
+      columns: { content: { write: () => true } },
+    },
+  });
+
+  const { columns } = introspectTable(pages);
+  const result = await evaluateColumnPolicies(
+    extractColumnPolicies(policies.pages),
+    columns,
+    {
+      user: { sub: 'user-1' },
+      request: new Request('http://localhost/admin/pages'),
+      source: 'cms',
+    },
+  );
+  assertEquals(result.writableColumns.includes('content'), true);
 });
 
 Deno.test('policiesFromSchema: merges row and column policies for same table', () => {
