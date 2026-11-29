@@ -1163,14 +1163,14 @@ export function createCmsHandler(options: CmsOptions): Handler {
         try {
           const formData = await request.formData();
           // A multipart field can be a File; treat it as missing
-          const field = (name: string): string | null => {
+          const parseTextField = (name: string): string | null => {
             const value = formData.get(name);
             return typeof value === 'string' ? value : null;
           };
 
           // Validate CSRF token
-          const csrfToken = field('__cms_csrf');
-          const identity = field('identity');
+          const csrfToken = parseTextField('__cms_csrf');
+          const identity = parseTextField('identity');
           if (!await validateCsrfToken(csrfToken, csrfSecret)) {
             const newCsrfToken = await generateCsrfToken(csrfSecret);
             const html = renderLoginPage({
@@ -1191,8 +1191,8 @@ export function createCmsHandler(options: CmsOptions): Handler {
           }
 
           // Check if this is a TOTP verification (phase 2 of 2FA)
-          const totpCode = field('totp_code');
-          const challengeToken = field('challenge_token');
+          const totpCode = parseTextField('totp_code');
+          const challengeToken = parseTextField('challenge_token');
 
           if (totpCode && challengeToken) {
             // Phase 2: Verify TOTP code with signed challenge
@@ -1250,7 +1250,7 @@ export function createCmsHandler(options: CmsOptions): Handler {
           }
 
           // Phase 1: Parse credentials from form data
-          const password = field('password');
+          const password = parseTextField('password');
 
           // Validate required fields
           if (!identity || !password) {
