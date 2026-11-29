@@ -231,7 +231,7 @@ export class PasswordProvider implements AuthProvider {
     }
     // No user can match these, and some databases reject them as query
     // values: a multipart field can be a File, and NUL isn't valid in text
-    // everywhere
+    // everywhere. May move to a validation or parsing layer later.
     if (typeof identity !== 'string' || identity.includes('\0')) {
       return null;
     }

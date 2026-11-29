@@ -289,6 +289,35 @@ Deno.test('integration: JWT auth tests', async (t) => {
     },
   );
 
+  await t.step('treats a file sent as the identity as missing', async () => {
+    await resetDb();
+    const errors: Error[] = [];
+    const handler = createAuthHandler({
+      onError: (error: Error) => errors.push(error),
+    });
+
+    const loginPageRes = await handler(
+      new Request('http://localhost/admin/login'),
+    );
+    const loginHtml = await loginPageRes.text();
+    const csrfMatch = loginHtml.match(/name="__cms_csrf" value="([^"]+)"/);
+    const csrfToken = csrfMatch![1]!;
+
+    const body = new FormData();
+    body.append('identity', new File(['admin@example.com'], 'identity.txt'));
+    body.append('password', 'admin123');
+    body.append('__cms_csrf', csrfToken);
+
+    const loginRes = await handler(
+      new Request('http://localhost/admin/login', { method: 'POST', body }),
+    );
+
+    assertEquals(loginRes.status, 400);
+    const html = await loginRes.text();
+    assertStringIncludes(html, 'Please enter your email and password.');
+    assertEquals(errors.length, 0);
+  });
+
   // Provider whose users table was never created, so every lookup fails
   function createFailingAuthHandler(errors: Error[]) {
     return createAuthHandler({
