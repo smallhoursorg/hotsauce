@@ -5,6 +5,8 @@
 export const UPLOAD_CSS = `
 .upload-container { max-width: 600px; margin: 2rem auto; padding: 1rem; }
 .upload-area {
+  display: block;
+  position: relative;
   border: 2px dashed #ccc;
   border-radius: 8px;
   padding: 2rem;
