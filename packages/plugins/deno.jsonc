@@ -1,6 +1,6 @@
 {
   "name": "@hotsauce/plugins",
-  "version": "0.2.0-rc.2",
+  "version": "0.2.0",
   "exports": {
     ".": "./mod.ts",
     "./audit-log": "./audit-log/mod.ts",
